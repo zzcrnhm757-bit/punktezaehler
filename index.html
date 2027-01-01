@@ -78,6 +78,7 @@ summary{font-weight:800;min-height:44px;display:flex;align-items:center;cursor:p
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--panel);border-radius:16px;padding:5px;margin-top:14px}.seg button{padding:8px 4px}.seg [aria-pressed=true]{background:var(--act);color:var(--actink)}
 fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.65}fieldset:disabled button{cursor:default}
 .perm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,210px);gap:8px;align-items:center;margin-top:8px}.perm .seg{margin:0;background:var(--line);border-radius:14px;padding:4px}.seg.two{grid-template-columns:1fr 1fr}.perm .seg button{font-size:14px}
+.seg [data-a=variant]{border-bottom:5px solid var(--c)}.seg [data-a=variant][aria-pressed=true]{background:var(--c);color:#fff}
 </style></head><body><main id="app"></main><div id="toast" role="status"></div>
 <script src="config.js"></script><script src="lib/firebase-app-compat.js"></script><script src="lib/firebase-database-compat.js"></script><script src="lib/qrcode.js"></script>
 <script>
@@ -92,7 +93,7 @@ Ablauf: Reihum entscheidest du, ob du noch eine Karte nimmst oder aussteigst. Li
 Wertung: Zahlenkarten addieren, zuerst x2 anwenden, dann die Pluskarten dazuzählen. Sieben verschiedene Zahlen beenden die Runde sofort und bringen 15 Punkte extra.
 
 Bei Gleichstand an der Spitze: eine Stechrunde spielen.`},
-{id:'flip7fies',name:'Flip 7 voll fies',c:'#a84300',win:'high',end:'points',limit:200,min:3,max:18,kind:'fies',of:'flip7',rules:`Ziel: 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl. Bei Gleichstand spielt ihr weiter, bis jemand allein vorn liegt.
+{id:'flip7fies',name:'Flip 7 voll fies',c:'#b85300',win:'high',end:'points',limit:200,min:3,max:18,kind:'fies',of:'flip7',rules:`Ziel: 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl. Bei Gleichstand spielt ihr weiter, bis jemand allein vorn liegt.
 
 Ablauf: Wie bei Flip 7 nimmst du reihum noch eine Karte oder hörst auf. Liegt eine Zahl doppelt vor dir, bist du raus und bekommst 0 Punkte. Auch wer schon aufgehört hat, kann noch fiese Karten abbekommen.
 
@@ -138,6 +139,7 @@ const $=s=>document.querySelector(s),app=$('#app');
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#1c1530';
+const MEGA='#cc0a1e',gcol=g=>g.kind==='mega'?MEGA:col(g.c);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const int=v=>/^[-−]?\d{1,6}$/.test(String(v??'').trim())?+String(v).trim().replace('−','-'):null;
 const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' und '+a.at(-1);
@@ -303,12 +305,12 @@ invite(){return`<button class="link" data-a="back">Zurück</button><h1>Mitspiele
 home(){
   const ms=matches(),run=ms.filter(m=>!over(m)),done=ms.filter(over);
   const w={};done.forEach(m=>winners(m).forEach(n=>w[n]=(w[n]||0)+1));const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,8);
-  const it=m=>{const s=sums(m);return`<button class="item" style="--c:${col(m.g.c)}" data-a="open" data-v="${E(m.id)}"><span class="dot"></span><div>${E(m.g.name)}${over(m)?`: ${E(list(winners(m)))} gewinnt`.replace(/gewinnt$/,winners(m).length>1?'gewinnen':'gewinnt'):''}<small>${m.players.map((p,i)=>E(p)+' '+s[i]).join(', ')}</small><small>${new Date(m.ts).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})}, ${m.rounds.length} ${m.rounds.length===1?'Runde':'Runden'}</small></div></button>`};
+  const it=m=>{const s=sums(m);return`<button class="item" style="--c:${gcol(m.g)}" data-a="open" data-v="${E(m.id)}"><span class="dot"></span><div>${E(m.g.name)}${over(m)?`: ${E(list(winners(m)))} gewinnt`.replace(/gewinnt$/,winners(m).length>1?'gewinnen':'gewinnt'):''}<small>${m.players.map((p,i)=>E(p)+' '+s[i]).join(', ')}</small><small>${new Date(m.ts).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})}, ${m.rounds.length} ${m.rounds.length===1?'Runde':'Runden'}</small></div></button>`};
   const me=myName(),kn=names().filter(n=>n!==me);
   return`<div class="top">${me&&!ui.ren?`<button class="link" data-a="ren" aria-label="Du bist ${E(me)}, Namen ändern">Hallo ${E(me)}</button>`:'<span></span>'}${inv}</div>
   ${!me||ui.ren?`<div class="panel" style="margin-bottom:22px"><h3>Wie heißt du?</h3><p class="soft">Dieses Handy merkt sich deinen Namen, und die anderen können dich direkt auswählen.</p><div class="row"><input class="grow" id="un" data-f="un" maxlength="20" value="${E(ui.un??(me||LS.get('pz-name','')||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="savename">Merken</button></div>${kn.length?`<p class="soft" style="margin-top:12px">Oder tippe dich an, falls du schon dabei warst:</p><div class="wrap">${kn.map(n=>`<button class="chip" data-a="pickname" data-v="${E(n)}">${E(n)}</button>`).join('')}</div>`:''}${ui.ne?`<p class="bad note" role="alert">${E(ui.ne)}</p>`:''}</div>`:''}
   ${run.length?`<h1>Weiterspielen</h1>${run.slice(0,ui.more?99:3).map(it).join('')}<h2>Neues Spiel</h2>`:'<h1>Was spielt ihr heute?</h1>'}
-  <div class="deck">${games().filter(g=>!g.of).map(g=>`<button class="card" style="--c:${col(g.c)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden, ':''}${winT(g)}</span></button>`).join('')}
+  <div class="deck">${games().filter(g=>!g.of).map(g=>`<button class="card" style="--c:${gcol(g)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden, ':''}${winT(g)}</span></button>`).join('')}
   <button class="card new" data-a="newgame"><b>Eigenes Spiel</b><i>+</i><span>mit Regeln anlegen</span></button></div>
   ${ws.length?`<h2>Siege</h2><div class="panel">${ws.map(([n,k])=>`<div class="st"><span></span><b>${E(n)}</b><span class="num">${k}</span><div class="bar"><i style="width:${k/ws[0][1]*100}%"></i></div></div>`).join('')}</div>`:''}
   ${done.length?`<h2>Gespielt</h2>${done.slice(0,ui.more?999:5).map(it).join('')}`:''}
@@ -316,8 +318,8 @@ home(){
 setup(){
   const g=game(ui.g);if(!g)return views.home();
   const free=names().filter(n=>!ui.p.some(x=>x.trim().toLowerCase()===n.toLowerCase())),n=ui.p.filter(x=>x.trim()).length;
-  return`${back}<div class="head" style="--c:${col(g.c)}"><h1>${E(g.name)}</h1><p>${goal(g)}, ${winT(g)}</p></div>
-  ${g.id==='flip7'||g.of==='flip7'?`<div class="seg" role="group" aria-label="Variante">${[['flip7','Normal'],['fies','Voll fies'],['mega','Mega fies']].map(([k,t])=>`<button data-a="variant" data-v="${k}" aria-pressed="${k===(g.of?(ui.mega?'mega':'fies'):'flip7')}">${t}</button>`).join('')}</div>${ui.mega&&g.of?'<p class="note">Mega fies: Runden können unter 0 gehen, und ein Flip 7 darf anderen 15 Punkte abziehen.</p>':''}`:''}
+  return`${back}<div class="head" style="--c:${ui.mega&&g.of?MEGA:gcol(g)}"><h1>${E(g.name)}${ui.mega&&g.of?' (mega)':''}</h1><p>${goal(g)}, ${winT(g)}</p></div>
+  ${g.id==='flip7'||g.of==='flip7'?`<div class="seg" role="group" aria-label="Variante">${[['flip7','Normal'],['fies','Voll fies'],['mega','Mega fies']].map(([k,t])=>`<button data-a="variant" data-v="${k}" style="--c:${k==='mega'?MEGA:gcol(game(k==='fies'?'flip7fies':'flip7')||g)}" aria-pressed="${k===(g.of?(ui.mega?'mega':'fies'):'flip7')}">${t}</button>`).join('')}</div>${ui.mega&&g.of?'<p class="note">Mega fies: Runden können unter 0 gehen, und ein Flip 7 darf anderen 15 Punkte abziehen.</p>':''}`:''}
   <div class="panel"><h3>Wer spielt mit?</h3>
   ${ui.p.map((x,i)=>`<div class="row" style="margin-top:8px"><input class="grow" id="p${i}" data-f="p.${i}" value="${E(x)}" maxlength="20" placeholder="Name" aria-label="Name von Person ${i+1}" autocomplete="off" enterkeyhint="next"><button data-a="delp" data-v="${i}" aria-label="Person ${i+1} entfernen">Weg</button></div>`).join('')}
   <div class="wrap" style="margin-top:10px"><button class="alt" data-a="addp">Person hinzufügen</button></div>${free.length?'<p class="soft" style="margin-top:12px">Bekannte Namen, zum Hinzufügen antippen:</p>':''}<div class="wrap">${free.map(x=>`<button class="chip" data-a="chip" data-v="${E(x)}">${E(x)}</button>`).join('')}</div>
@@ -345,10 +347,10 @@ match(){
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
   ${ro==='view'?'':`<button class="go" data-a="add">${ui.zero?'Leere Felder als 0 zählen':ed?'Änderung speichern':'Runde eintragen'}</button>`}
   ${ed?'<div class="row"><button class="link" data-a="cancel">Abbrechen</button><button class="link bad" data-a="delr">Runde löschen</button></div>':''}</fieldset></div>`:'';
-  return`${back}<div class="head" style="--c:${col(g.c)}"><h1>${E(g.name)}</h1><p>${goal(g)}, ${winT(g)}</p></div>
+  return`${back}<div class="head" style="--c:${gcol(g)}"><h1>${E(g.name)}</h1><p>${goal(g)}, ${winT(g)}</p></div>
   ${fin?`<div class="panel win"><h2>${E(list(w))} ${w.length>1?'gewinnen':'gewinnt'}!</h2><p style="margin:auto">${w.length>1?'Gleichstand':'Endstand'} mit ${b} Punkten nach ${n} ${n===1?'Runde':'Runden'}</p>${all('matches')[m.next]?`<button class="go" data-a="open" data-v="${E(m.next)}">Zur Revanche</button>`:boss?'<button class="go" data-a="again">Revanche mit denselben Spielern</button>':''}${boss?`<button class="alt" data-a="goon">${w.length>1?'Stechrunde spielen':'Trotzdem weiterspielen'}</button>`:''}</div>`:''}
   ${who}${ed?form:''}${fin?'':info}
-  <div class="panel" style="--c:${col(g.c)}">${ord.map(i=>`<div class="st ${n&&!fin&&s[i]===b&&w.length===1?'lead':''}"><span class="num rk">${n?1+s.filter(x=>g.win==='low'?x<s[i]:x>s[i]).length+'.':''}</span><b>${E(m.players[i])}</b><span class="num">${s[i]}</span><div class="bar"><i style="width:${Math.max(0,Math.min(100,s[i]/mx*100))}%"></i></div></div>`).join('')}</div>
+  <div class="panel" style="--c:${gcol(g)}">${ord.map(i=>`<div class="st ${n&&!fin&&s[i]===b&&w.length===1?'lead':''}"><span class="num rk">${n?1+s.filter(x=>g.win==='low'?x<s[i]:x>s[i]).length+'.':''}</span><b>${E(m.players[i])}</b><span class="num">${s[i]}</span><div class="bar"><i style="width:${Math.max(0,Math.min(100,s[i]/mx*100))}%"></i></div></div>`).join('')}</div>
   ${ed?'':form}
   ${n?`<div class="panel"><h3>Alle Runden</h3><p class="soft">${boss?'Falsch eingetragen? Tippe bei der Runde auf „ändern“.':'Korrigieren kann nur der Spielführer.'}</p><div class="scroll"><table><thead><tr><th>Runde</th>${m.players.map(p=>`<th>${E(p)}</th>`).join('')}</tr></thead><tbody>${m.rounds.map((r,k)=>`<tr><td>${k+1}${boss?` <button data-a="edit" data-v="${k}" aria-label="Runde ${k+1} ändern">ändern</button>`:''}${r.ch?.length?'<small title="korrigiert"> *</small>':''}</td>${r.p.map((v,i)=>`<td>${E(v)}${g.kind==='skyjo'&&r.r&&r.r[i]!==v?'<br><small>doppelt</small>':''}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Summe</td>${s.map(v=>`<td>${v}</td>`).join('')}</tr></tfoot></table></div>${m.rounds.some(r=>r.ch?.length)?`<h3 style="margin-top:16px">* Korrekturen</h3>${m.rounds.flatMap((r,k)=>(r.ch||[]).map(c=>`<p class="soft">Runde ${k+1}, ${new Date(c.t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr, ${E(c.n||'ohne Namen')}: ${c.w.map((v,i)=>v===c.z[i]?'':`${E(m.players[i])} ${E(v)} → ${E(c.z[i])}`).filter(Boolean).join(', ')}</p>`)).join('')}`:''}</div>`:''}
   <div class="panel"><details id="dr" ${ui.dr?'open':''}><summary>Regeln</summary><p class="rules">${E(g.rules||'Keine Regeln eingetragen.')}</p></details>
