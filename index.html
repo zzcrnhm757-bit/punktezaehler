@@ -76,6 +76,8 @@ summary{font-weight:800;min-height:44px;display:flex;align-items:center;cursor:p
 .me b::after{content:" (du)";font-weight:400;color:var(--soft)}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--panel);border-radius:16px;padding:5px;margin-top:14px}.seg button{padding:8px 4px}.seg [aria-pressed=true]{background:var(--act);color:var(--actink)}
+fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.65}fieldset:disabled button{cursor:default}
+.perm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,210px);gap:8px;align-items:center;margin-top:8px}.perm .seg{margin:0;background:var(--line);border-radius:14px;padding:4px}.seg.two{grid-template-columns:1fr 1fr}.perm .seg button{font-size:14px}
 </style></head><body><main id="app"></main><div id="toast" role="status"></div>
 <script src="config.js"></script><script src="lib/firebase-app-compat.js"></script><script src="lib/firebase-database-compat.js"></script><script src="lib/qrcode.js"></script>
 <script>
@@ -214,10 +216,12 @@ function pull(){
     if(f!=='a'+i)ui.d.a[i]=String(x.a??'');if(f!=='b'+i)ui.d.b[i]=String(x.b??'')});
   for(const t of'chx'){const c=o[ui.m+'_'+t];if(c&&c.k===k)ui.d[t]=c.c??null}}
 function live(){
-  if(ui.v!=='match'||ui.d?.edit!=null)return;pull();
+  if(ui.v!=='match')return;if(sig()!==shown)return render();
+  const lp=$('#ld'),lm=all('matches')[ui.m];if(lp&&lm)lp.innerHTML=leadPanel(lm);
+  if(ui.d?.edit!=null)return;pull();
   for(const t of['a','b'])ui.d[t].forEach((v,i)=>{const e=document.getElementById(t+i);if(e&&e!==document.activeElement&&e.value!==v)e.value=v});
   const m=all('matches')[ui.m];if(m)for(const t of'chx'){const c=$('#cl'+t);if(c)c.innerHTML=picks(m,t)}preview()}
-function share(i){if(ui.d.edit!=null)return;
+function share(i){if(ui.d.edit!=null||!may('add'))return;
   const id=ui.m+'_'+i,d=ui.d,go=()=>{delete timers[id];save('drafts',id,{k:d.k||0,a:d.a[i],b:d.b[i]})};
   clearTimeout(timers[id]);timers[id]=setTimeout(go,350)}
 const pick=(t,i,p)=>{const on=ui.d[t]===i;return`<button class="${on?'':'chip'}" ${on?'style="background:var(--act);color:var(--actink)"':''} aria-pressed="${on}" data-a="closer" data-v="${t}${i}">${E(p)}</button>`};
@@ -227,6 +231,31 @@ const fies=k=>k==='fies'||k==='mega';
 const rawF=d=>({r:d.a.map(x=>int(x)??0),b:d.b.map(x=>Math.abs(int(x)??0)),c:d.c,h:d.h??null,x:d.x??null});
 function preview(){const m=all('matches')[ui.m];if(ui.v!=='match'||!m||!fies(m.g.kind))return;
   score(m.g.kind,rawF(ui.d)).forEach((v,i)=>{const e=$('#pv'+i);if(e)e.textContent=`zählt ${v}`});const w=$('#xw');if(w)w.hidden=ui.d.c==null}
+
+// ---------- Spielführermodus ----------
+// m.lead = Gerät der Spielführung. Je Gerät zwei Dokumente in drafts:
+// <Partie>_d_<Gerät> = {n: Name} (meldet sich an), <Partie>_o_<Gerät> = {ok: darf eintragen}
+// Die Sperre wirkt in der App, nicht in den Datenbankregeln.
+const DEV=LS.get('pz-dev',null)||uid().slice(-10);LS.set('pz-dev',DEV);
+const myName=()=>LS.get('pz-me:'+T,'')||'';
+const role=(m,id=ui.m)=>!m.lead?'all':m.lead===DEV?'lead':all('drafts')[id+'_o_'+DEV]?.ok?'write':'view';
+const people=id=>{const p=id+'_d_',o=all('drafts');return Object.keys(o).filter(k=>k.startsWith(p)).map(k=>({dev:k.slice(p.length),n:String(o[k].n||''),ok:!!o[id+'_o_'+k.slice(p.length)]?.ok})).sort((a,b)=>a.n.localeCompare(b.n))};
+const leader=m=>people(ui.m).find(p=>p.dev===m.lead)?.n||'';
+const NEED={add:'write',closer:'write',neg:'write',edit:'lead',delr:'lead',finish:'lead',goon:'lead',again:'lead',delm:'lead',rename:'lead',allow:'lead',leadoff:'lead'};
+const may=a=>{const m=ui.v==='match'&&all('matches')[ui.m];if(!m||!NEED[a])return true;const x=role(m);return x==='all'||x==='lead'||x==='write'&&NEED[a]==='write'};
+const sent=new Set();
+function register(){const m=ui.v==='match'&&all('matches')[ui.m],n=myName();if(!m||!m.lead||!m.players.includes(n))return;
+  const id=ui.m+'_d_'+DEV,key=id+n;if(sent.has(key))return;sent.add(key);const o=all('drafts')[id];if(o?.n===n)return;
+  // Anderer Name auf demselben Gerät: Freigabe verfällt
+  if(o&&m.lead!==DEV&&all('drafts')[ui.m+'_o_'+DEV])save('drafts',ui.m+'_o_'+DEV,null);
+  save('drafts',id,{n})}
+async function hash(c){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(T+c));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const newCode=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%90000+10000);
+function leadPanel(m){const o=people(ui.m).filter(p=>p.dev!==DEV),c=LS.get('pz-code:'+T+m.lc,'');
+  return`<h3>Du bist Spielführer</h3><p class="soft">Nur du kannst Runden korrigieren, Namen ändern und das Spiel beenden. Lege fest, wer Punkte eintragen darf.</p>
+  ${o.length?o.map(p=>`<div class="perm"><b>${E(p.n)}</b><div class="seg two" role="group" aria-label="Rechte für ${E(p.n)}"><button data-a="allow" data-v="0${E(p.dev)}" aria-pressed="${!p.ok}">Nur gucken</button><button data-a="allow" data-v="1${E(p.dev)}" aria-pressed="${p.ok}">Eintragen</button></div></div>`).join(''):'<p><b>Noch hat sich niemand angemeldet.</b> Die anderen öffnen die Partie und tippen ihren Namen an, dann erscheinen sie hier.</p>'}
+  ${c?`<details><summary>Code für ein anderes Handy zeigen</summary><p>Mit <b>${E(c)}</b> übernimmt ein anderes Handy die Spielführung. Zeig ihn nur Leuten, denen du vertraust.</p></details>`:''}<button class="link" data-a="leadoff">Spielführermodus ausschalten</button>`}
+const sig=()=>{const m=all('matches')[ui.m];return m?role(m)+leader(m):''};let shown='';
 
 // ---------- Daten ----------
 const games=()=>{const o=all('games'),b=BASE.map(g=>o[g.id]?{...g,...o[g.id],id:g.id}:g);
@@ -284,6 +313,7 @@ setup(){
   ${ui.p.map((x,i)=>`<div class="row" style="margin-top:8px"><input class="grow" id="p${i}" data-f="p.${i}" value="${E(x)}" maxlength="20" placeholder="Name" aria-label="Name von Person ${i+1}" autocomplete="off" enterkeyhint="next"><button data-a="delp" data-v="${i}" aria-label="Person ${i+1} entfernen">Weg</button></div>`).join('')}
   <div class="wrap" style="margin-top:10px"><button class="alt" data-a="addp">Person hinzufügen</button>${free.map(x=>`<button class="chip" data-a="chip" data-v="${E(x)}">${E(x)}</button>`).join('')}</div>
   ${g.end!=='none'?`<label for="lim" style="margin-top:16px">${g.end==='points'?(g.over?'Spiel endet über … Punkten':'Spiel endet ab … Punkten'):'Anzahl Runden'}</label><input id="lim" data-f="lim" inputmode="numeric" value="${E(ui.lim)}" ${g.kind==='wizard'?`placeholder="${wizR(n)} (passend zur Spielerzahl)"`:''}>`:''}
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="lead" data-f="lead" ${ui.lead?'checked':''}>Spielführermodus: Ich bestimme, wer Punkte eintragen darf</label>
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
   <button class="go" data-a="start">Spiel starten</button></div>
   <div class="panel"><h3>Regeln</h3><p class="rules">${E(g.rules||'Noch keine Regeln eingetragen.')}</p><button class="alt" data-a="editgame" data-v="${E(g.id)}">Spiel und Regeln bearbeiten</button></div>`},
@@ -295,23 +325,26 @@ match(){
   const rnd=ed?d.edit+1:n+1,me=m.players.indexOf(LS.get('pz-me:'+T,'')),seq=m.players.map((_,i)=>i).sort((x,y)=>(y===me)-(x===me));
   const who=me<0&&!fin&&!(LS.get('pz-watch:'+T,'')===ui.m)?`<div class="panel"><h3>Wer bist du?</h3><div class="wrap" style="margin-top:10px">${m.players.map((p,i)=>`<button class="chip" data-a="iam" data-v="${i}">${E(p)}</button>`).join('')}<button class="link" data-a="watch">Keiner davon</button></div>
   ${!n?`<div class="row" style="margin-top:10px"><input class="grow" id="np" data-f="np" maxlength="20" value="${E(ui.np||'')}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="join">Mitspielen</button></div>`:''}${ui.je?`<p class="bad note" role="alert">${E(ui.je)}</p>`:''}</div>`:'';
-  const form=!fin||ed?`<div class="panel" id="form"><h3>${ed?`Runde ${rnd} ändern`:`Runde ${rnd}`}</h3>${ed?'':'<p class="soft">Alle in der App sehen die Eingaben sofort. Wenn alles stimmt, trägt eine Person die Runde ein.</p>'}${fi?'<p class="soft">Zahlen: Summe deiner Zahlenkarten, 0 wenn du raus bist. Minus: Summe deiner Minuskarten, leer wenn keine.</p><div class="ent w soft"><span></span><span style="text-align:center">Zahlen</span><span style="text-align:center">Minus</span></div>':''}${wiz?`<p class="soft">${rnd} ${rnd===1?'Karte':'Karten'} pro Person</p><div class="ent w soft"><span></span><span style="text-align:center">Ansage</span><span style="text-align:center">Stiche</span></div>`:''}
+  const ro=role(m),boss=ro==='all'||ro==='lead',ln=leader(m);
+  const info=ro==='lead'?`<div class="panel" id="ld">${leadPanel(m)}</div>`:m.lead?`<div class="panel"><p><b>${ro==='write'?'Du darfst Punkte eintragen.':'Du schaust gerade nur zu.'}</b> ${ln?E(ln)+' ist Spielführer':'Es gibt einen Spielführer'}${ro==='write'?' und kann Runden korrigieren.':me<0?'. Tippe zuerst deinen Namen an, dann kannst du freigeschaltet werden.':' und kann dich freischalten.'}</p>
+  <details id="dc" ${ui.dc?'open':''}><summary>Spielführung übernehmen</summary><div class="row"><input class="grow" id="lc" data-f="code" inputmode="numeric" maxlength="5" value="${E(ui.code||'')}" placeholder="Code" aria-label="Code der Spielführung" autocomplete="off"><button class="alt" data-a="takeover">Übernehmen</button></div>${ui.ce?`<p class="bad note" role="alert">${E(ui.ce)}</p>`:''}</details>${me>=0?`<button class="link" data-a="unme">Ich bin nicht ${E(m.players[me])}</button>`:''}</div>`:'';
+  const form=!fin||ed?`<div class="panel" id="form"><fieldset ${ro==='view'?'disabled':''}><h3>${ed?`Runde ${rnd} ändern`:`Runde ${rnd}`}</h3>${ed?'':'<p class="soft">Alle in der App sehen die Eingaben sofort. Wenn alles stimmt, trägt eine Person die Runde ein.</p>'}${fi?'<p class="soft">Zahlen: Summe deiner Zahlenkarten, 0 wenn du raus bist. Minus: Summe deiner Minuskarten, leer wenn keine.</p><div class="ent w soft"><span></span><span style="text-align:center">Zahlen</span><span style="text-align:center">Minus</span></div>':''}${wiz?`<p class="soft">${rnd} ${rnd===1?'Karte':'Karten'} pro Person</p><div class="ent w soft"><span></span><span style="text-align:center">Ansage</span><span style="text-align:center">Stiche</span></div>`:''}
   ${seq.map(i=>[m.players[i],i]).map(([p,i])=>fi?`<div class="ent w ${i===me?'me':''}"><span><b>${E(p)}</b><small id="pv${i}" style="display:block">zählt ${pv[i]}</small></span><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" aria-label="Zahlenkarten ${E(p)}" autocomplete="off"><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.b[i])}" placeholder="–" aria-label="Minuskarten ${E(p)}" autocomplete="off"></div>`:wiz?`<div class="ent w ${i===me?'me':''}"><b>${E(p)}</b><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" value="${E(d.b[i])}" aria-label="Ansage ${E(p)}" autocomplete="off"><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" value="${E(d.a[i])}" aria-label="Stiche ${E(p)}" autocomplete="off"></div>`:
   `<div class="ent ${i===me?'me':''}"><b>${E(p)}</b><button class="pm" data-a="neg" data-v="${i}" aria-label="Vorzeichen für ${E(p)} wechseln">±</button><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" placeholder="0" aria-label="Punkte ${E(p)}" autocomplete="off"></div>`).join('')}
   ${g.kind==='skyjo'?`<p style="margin-top:14px"><b>Wer hat die Runde beendet?</b></p><div class="wrap" id="clc">${picks(m,'c')}</div>`:''}
   ${fi?`<p style="margin-top:14px"><b>Wer hat die Karte ÷2?</b> <small>Antippen, falls im Spiel</small></p><div class="wrap" id="clh">${picks(m,'h')}</div><p style="margin-top:14px"><b>Wer hat einen Flip 7 geschafft?</b> <small>Antippen, falls jemand</small></p><div class="wrap" id="clc">${picks(m,'c')}</div>${g.kind==='mega'?`<div id="xw" ${d.c==null?'hidden':''}><p style="margin-top:14px"><b>Stattdessen jemandem 15 abziehen?</b> <small>Ohne Auswahl gibt es 15 extra</small></p><div class="wrap" id="clx">${picks(m,'x')}</div></div>`:''}`:''}
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
-  <button class="go" data-a="add">${ui.zero?'Leere Felder als 0 zählen':ed?'Änderung speichern':'Runde eintragen'}</button>
-  ${ed?'<div class="row"><button class="link" data-a="cancel">Abbrechen</button><button class="link bad" data-a="delr">Runde löschen</button></div>':''}</div>`:'';
+  ${ro==='view'?'':`<button class="go" data-a="add">${ui.zero?'Leere Felder als 0 zählen':ed?'Änderung speichern':'Runde eintragen'}</button>`}
+  ${ed?'<div class="row"><button class="link" data-a="cancel">Abbrechen</button><button class="link bad" data-a="delr">Runde löschen</button></div>':''}</fieldset></div>`:'';
   return`${back}<div class="head" style="--c:${col(g.c)}"><h1>${E(g.name)}</h1><p>${goal(g)}, ${winT(g)}</p></div>
-  ${fin?`<div class="panel win"><h2>${E(list(w))} ${w.length>1?'gewinnen':'gewinnt'}!</h2><p style="margin:auto">${w.length>1?'Gleichstand':'Endstand'} mit ${b} Punkten nach ${n} ${n===1?'Runde':'Runden'}</p>${all('matches')[m.next]?`<button class="go" data-a="open" data-v="${E(m.next)}">Zur Revanche</button>`:'<button class="go" data-a="again">Revanche mit denselben Spielern</button>'}<button class="alt" data-a="goon">${w.length>1?'Stechrunde spielen':'Trotzdem weiterspielen'}</button></div>`:''}
-  ${who}${ed?form:''}
+  ${fin?`<div class="panel win"><h2>${E(list(w))} ${w.length>1?'gewinnen':'gewinnt'}!</h2><p style="margin:auto">${w.length>1?'Gleichstand':'Endstand'} mit ${b} Punkten nach ${n} ${n===1?'Runde':'Runden'}</p>${all('matches')[m.next]?`<button class="go" data-a="open" data-v="${E(m.next)}">Zur Revanche</button>`:boss?'<button class="go" data-a="again">Revanche mit denselben Spielern</button>':''}${boss?`<button class="alt" data-a="goon">${w.length>1?'Stechrunde spielen':'Trotzdem weiterspielen'}</button>`:''}</div>`:''}
+  ${who}${ed?form:''}${fin?'':info}
   <div class="panel" style="--c:${col(g.c)}">${ord.map(i=>`<div class="st ${n&&!fin&&s[i]===b&&w.length===1?'lead':''}"><span class="num rk">${n?1+s.filter(x=>g.win==='low'?x<s[i]:x>s[i]).length+'.':''}</span><b>${E(m.players[i])}</b><span class="num">${s[i]}</span><div class="bar"><i style="width:${Math.max(0,Math.min(100,s[i]/mx*100))}%"></i></div></div>`).join('')}</div>
   ${ed?'':form}
-  ${n?`<div class="panel"><h3>Alle Runden</h3><p class="soft">Tippe auf eine Rundennummer, um sie zu ändern.</p><div class="scroll"><table><thead><tr><th>Runde</th>${m.players.map(p=>`<th>${E(p)}</th>`).join('')}</tr></thead><tbody>${m.rounds.map((r,k)=>`<tr><td><button data-a="edit" data-v="${k}" aria-label="Runde ${k+1} ändern">${k+1}</button></td>${r.p.map((v,i)=>`<td>${E(v)}${g.kind==='skyjo'&&r.r&&r.r[i]!==v?'<br><small>doppelt</small>':''}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Summe</td>${s.map(v=>`<td>${v}</td>`).join('')}</tr></tfoot></table></div></div>`:''}
+  ${n?`<div class="panel"><h3>Alle Runden</h3><p class="soft">${boss?'Falsch eingetragen? Tippe bei der Runde auf „ändern“.':'Korrigieren kann nur der Spielführer.'}</p><div class="scroll"><table><thead><tr><th>Runde</th>${m.players.map(p=>`<th>${E(p)}</th>`).join('')}</tr></thead><tbody>${m.rounds.map((r,k)=>`<tr><td>${k+1}${boss?` <button data-a="edit" data-v="${k}" aria-label="Runde ${k+1} ändern">ändern</button>`:''}${r.ch?.length?'<small title="korrigiert"> *</small>':''}</td>${r.p.map((v,i)=>`<td>${E(v)}${g.kind==='skyjo'&&r.r&&r.r[i]!==v?'<br><small>doppelt</small>':''}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Summe</td>${s.map(v=>`<td>${v}</td>`).join('')}</tr></tfoot></table></div>${m.rounds.some(r=>r.ch?.length)?`<h3 style="margin-top:16px">* Korrekturen</h3>${m.rounds.flatMap((r,k)=>(r.ch||[]).map(c=>`<p class="soft">Runde ${k+1}, ${new Date(c.t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr, ${E(c.n||'ohne Namen')}: ${c.w.map((v,i)=>v===c.z[i]?'':`${E(m.players[i])} ${E(v)} → ${E(c.z[i])}`).filter(Boolean).join(', ')}</p>`)).join('')}`:''}</div>`:''}
   <div class="panel"><details id="dr" ${ui.dr?'open':''}><summary>Regeln</summary><p class="rules">${E(g.rules||'Keine Regeln eingetragen.')}</p></details>
-  <details id="dn" ${ui.dn?'open':''}><summary>Namen ändern</summary>${m.players.map((p,i)=>`<input style="margin-top:8px" id="n${i}" data-f="nm.${i}" maxlength="20" value="${E(ui.nm?.[i]??p)}" aria-label="Name von Person ${i+1}" autocomplete="off">`).join('')}<button class="alt" style="margin-top:10px" data-a="rename">Namen speichern</button></details>
-  <div class="wrap">${!fin&&n?'<button class="link" data-a="finish">Spiel jetzt beenden</button>':''}<button class="link bad" data-a="delm">Partie löschen</button></div></div>`},
+  ${boss?`<details id="dn" ${ui.dn?'open':''}><summary>Namen ändern</summary>${m.players.map((p,i)=>`<input style="margin-top:8px" id="n${i}" data-f="nm.${i}" maxlength="20" value="${E(ui.nm?.[i]??p)}" aria-label="Name von Person ${i+1}" autocomplete="off">`).join('')}<button class="alt" style="margin-top:10px" data-a="rename">Namen speichern</button></details>`:''}
+  ${boss?`<div class="wrap">${!fin&&n?'<button class="link" data-a="finish">Spiel jetzt beenden</button>':''}${!fin&&!m.lead&&(!m.by||m.by===DEV)?'<button class="link" data-a="leadon">Spielführermodus einschalten</button>':''}<button class="link bad" data-a="delm">Partie löschen</button></div>`:''}</div>`},
 edit(){
   const f=ui.f,base=BASE.some(g=>g.id===ui.g);
   const o=(k,v,t)=>`<option value="${v}" ${f[k]===v?'selected':''}>${t}</option>`;
@@ -329,9 +362,12 @@ edit(){
   ${ui.g?'<p class="note">Laufende und alte Partien behalten ihre bisherigen Regeln.</p>':''}`}
 };
 function render(){
+  shown=ui.v==='match'?sig():'';
+  if(ui.v==='match'&&ui.d?.edit!=null&&all('matches')[ui.m]&&!may('edit'))ui.d.edit=null,ui.d.k=-1;
   stale=false;pull();const a=document.activeElement,id=a?.id,sel=a?.selectionStart;
   const h=ui.v==='home'&&BASE.some(g=>!g.of&&all('games')[g.id]?.hidden)?'<button class="link" data-a="unhide">Entfernte Spiele zurückholen</button>':'';
   app.innerHTML=(views[ui.v]||views.home)()+h+(note?`<p class="panel note" role="alert">${E(note)}</p>`:'')+`<p class="note" id="sync">${syncText()}</p>`;
+  register();
   if(id&&id!=='app'){const e=document.getElementById(id);if(e&&e!==document.activeElement){e.focus({preventScroll:true});try{e.setSelectionRange(sel,sel)}catch{}}}
 }
 let tt,undo=null;
@@ -341,8 +377,15 @@ const cur=()=>{const m=clone(all('matches')[ui.m]);return m};
 // next=true: neue Rundenkennung, alte Entwürfe gelten nicht mehr
 function put(m,next,id=ui.m){m.rev=Math.max(m.rev||0,all('matches')[id]?.rev||0)+1;if(next)m.k=m.rev;note='';save('matches',id,m)}
 const fresh=m=>{ui.d={...blank(m.players.length),k:m.k||0};ui.err='';ui.zero=false};
-const create=(g,players)=>{const id=uid();save('matches',id,{ts:Date.now(),players,rounds:[],end:null,g,rev:1,k:1});nav({v:'match',m:id,d:{...blank(players.length),k:1}});return id};
+const create=(g,players,lead)=>{const id=uid();save('matches',id,{ts:Date.now(),players,rounds:[],end:null,g,rev:1,k:1,by:DEV,...(lead||{})});nav({v:'match',m:id,d:{...blank(players.length),k:1}});return id};
+const leadData=async()=>{const c=newCode(),lc=await hash(c);LS.set('pz-code:'+T+lc,c);return{lead:DEV,lc}};
 const act={
+allow(v){const ok=v[0]==='1';save('drafts',ui.m+'_o_'+v.slice(1),{ok});render()},
+async leadon(){const l=await leadData(),m=cur();if(m.lead)return render();Object.assign(m,l);put(m);render();scrollTo(0,0)},
+leadoff(){const m=cur(),o=clone(m),id=ui.m;delete m.lead;delete m.lc;put(m);render();toast('Alle dürfen wieder eintragen',()=>put(o,false,id))},
+async takeover(){const c=String(ui.code||'').trim(),h=await hash(c),m=cur();ui.ce='';if(h!==m.lc){ui.ce='Der Code stimmt nicht.';return render()}
+  LS.set('pz-code:'+T+h,c);m.lead=DEV;ui.code='';put(m);render()},
+unme(){LS.set('pz-me:'+T,'');LS.set('pz-watch:'+T,'');save('drafts',ui.m+'_o_'+DEV,null);save('drafts',ui.m+'_d_'+DEV,null);sent.clear();render()},
 invite(){nav({v:'invite',prev:{...ui,err:''}})},back(){nav(ui.prev||{v:'home'})},
 send(){navigator.share({title:'Punktezähler',text:'Mach mit beim Punktezählen',url:link()}).catch(()=>{})},
 async copy(){try{await navigator.clipboard.writeText(link());ui.ok=true}catch{getSelection().selectAllChildren($('.url'))}render();ui.ok=false},
@@ -358,11 +401,11 @@ join(){const m=cur(),x=(ui.np||'').trim();ui.je='';
 home(){nav({v:'home'})},more(){ui.more=true;render()},
 setup(v){if(v==='flip7'){const k=LS.get('pz-flip:'+T,'flip7');act.prepare(k==='flip7'?k:'flip7fies');ui.mega=k==='mega';keep();render()}else act.prepare(v)},
 variant(k){const old=game(ui.g),g=game(k==='flip7'?k:'flip7fies');if(String(ui.lim)===String(old.limit))ui.lim=g.limit;ui.g=g.id;ui.mega=k==='mega';ui.err='';LS.set('pz-flip:'+T,k);render()},
-prepare(v){const g=game(v),last=matches()[0]?.players,p=last?[...last]:['',''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||''})},
+prepare(v){const g=game(v),last=matches()[0]?.players,p=last?[...last]:['',''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||'',lead:LS.get('pz-lead:'+T,false)})},
 addp(){ui.p.push('');render();document.getElementById('p'+(ui.p.length-1)).focus()},
 delp(v){ui.p.splice(+v,1);if(!ui.p.length)ui.p.push('');render()},
 chip(v){const i=ui.p.findIndex(x=>!x.trim());i<0?ui.p.push(v):ui.p[i]=v;render()},
-start(){
+async start(){
   const g=game(ui.g),p=ui.p.map(x=>x.trim()).filter(Boolean);ui.err='';
   let lim=int(ui.lim);if(g.kind==='wizard'&&!String(ui.lim).trim())lim=wizR(p.length);
   const lo=g.min||1,hi=g.max||30;
@@ -370,7 +413,7 @@ start(){
   else if(new Set(p.map(x=>x.toLowerCase())).size<p.length)ui.err='Zwei Personen haben denselben Namen.';
   else if(g.end!=='none'&&!(lim>0))ui.err='Trage eine Zahl über 0 ein, bei der das Spiel endet.';
   if(ui.err)return render();
-  const mega=g.kind==='fies'&&ui.mega;create({name:g.name+(mega?' (mega)':''),c:g.c,win:g.win,end:g.end,limit:g.end==='none'?0:lim,over:!!g.over,kind:mega?'mega':g.kind||'',rules:g.rules||''},p)},
+  const mega=g.kind==='fies'&&ui.mega,lead=ui.lead?await leadData():null;LS.set('pz-lead:'+T,!!ui.lead);create({name:g.name+(mega?' (mega)':''),c:g.c,win:g.win,end:g.end,limit:g.end==='none'?0:lim,over:!!g.over,kind:mega?'mega':g.kind||'',rules:g.rules||''},p,lead)},
 open(v){const m=all('matches')[v];nav({v:'match',m:v,d:{...blank(m.players.length),k:m.k||0}})},
 neg(v){const x=String(ui.d.a[v]).trim();ui.d.a[v]=/^[-−]/.test(x)?x.slice(1):'-'+x;render();const e=document.getElementById('a'+v);e.focus();e.setSelectionRange(9,9);share(+v)},
 closer(v){const t=v[0],i=+v.slice(1),d=ui.d,set=(t,x)=>{d[t]=x;if(d.edit==null)save('drafts',ui.m+'_'+t,{k:d.k||0,c:x})};
@@ -389,7 +432,9 @@ add(){
   }else{r={r:n(d.a),c:d.c};
     if(m.g.kind==='skyjo'&&d.c==null){ui.err='Tippe an, wer die Runde beendet hat.';return render()}}
   r.p=score(m.g.kind,r);
-  if(ed)m.rounds[d.edit]=r;else m.rounds.push(r);
+  if(ed){const o=m.rounds[d.edit];r.ch=o.ch||[];
+    if(JSON.stringify(o.p)!==JSON.stringify(r.p))r.ch=[...r.ch,{n:myName(),t:Date.now(),w:o.p,z:r.p}].slice(-5);
+    if(!r.ch.length)delete r.ch;m.rounds[d.edit]=r}else m.rounds.push(r);
   for(const t in timers){clearTimeout(timers[t]);delete timers[t]}
   put(m,!ed);fresh(m);document.activeElement?.blur();render();scrollTo({top:0})},
 edit(v){const m=cur(),r=m.rounds[v];ui.d={a:(r.t||r.r).map(String),b:(r.b||r.r).map(String),c:r.c??null,h:r.h??null,x:r.x??null,edit:+v};ui.err='';ui.zero=false;render();$('#form').scrollIntoView({block:'center'})},
@@ -397,8 +442,8 @@ cancel(){fresh(cur());render()},
 delr(){const m=cur(),o=clone(m),id=ui.m;m.rounds.splice(ui.d.edit,1);put(m,true);fresh(m);render();toast('Runde gelöscht',()=>put(o,true,id))},
 finish(){const m=cur(),o=clone(m),id=ui.m;m.end='done';put(m);render();scrollTo(0,0);toast('Spiel beendet',()=>put(o,true,id))},
 goon(){const m=cur();m.end='more';put(m,true);fresh(m);render();$('#form').scrollIntoView({block:'center'})},
-again(){const m=cur(),old=ui.m,id=create(m.g,m.players);m.next=id;put(m,false,old)},
-delm(){const o=cur(),id=ui.m;save('matches',id,null);[...o.players.keys(),'c','h','x'].forEach(i=>all('drafts')[id+'_'+i]&&save('drafts',id+'_'+i,null));nav({v:'home'});toast('Partie gelöscht',()=>put(o,true,id))},
+again(){const m=cur(),old=ui.m,ok=people(old).filter(p=>p.ok),id=create(m.g,m.players,m.lead?{lead:m.lead,lc:m.lc}:null);ok.forEach(p=>save('drafts',id+'_o_'+p.dev,{ok:true}));m.next=id;put(m,false,old)},
+delm(){const o=cur(),id=ui.m;save('matches',id,null);Object.keys(all('drafts')).filter(k=>k.startsWith(id+'_')&&!/_[do]_/.test(k)).forEach(k=>save('drafts',k,null));nav({v:'home'});toast('Partie gelöscht',()=>put(o,true,id))},
 rename(){const m=cur(),mi=m.players.indexOf(LS.get('pz-me:'+T,''));m.players=m.players.map((p,i)=>(ui.nm?.[i]??p).trim()||p);if(new Set(m.players.map(x=>x.toLowerCase())).size<m.players.length){ui.err='Zwei Personen haben denselben Namen.';return render()}ui.err='';if(mi>=0)LS.set('pz-me:'+T,m.players[mi]);put(m);ui.nm=null;ui.dn=false;render()},
 newgame(){nav({v:'edit',g:null,f:{name:'',win:'high',end:'points',limit:'100',over:false,rules:'',c:COL[6]}})},
 editgame(v){const g=clone(game(v));delete g.id;nav({v:'edit',g:v,f:g})},
@@ -413,14 +458,14 @@ reset(){save('games',ui.g,null);act.prepare(ui.g)},
 delgame(){const id=ui.g,o=all('games')[id]??null,b=BASE.find(g=>g.id===id);if(b)save('games',id,{...(o||{}),hidden:true});else save('games',id,null);nav({v:'home'});toast('Spiel entfernt',()=>save('games',id,o))},
 unhide(){for(const g of BASE){const o=all('games')[g.id];if(o?.hidden){const c=clone(o);delete c.hidden;save('games',g.id,Object.keys(c).length?c:null)}}render()}
 };
-app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){act[b.dataset.a](b.dataset.v);keep()}});
+app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){if(may(b.dataset.a))act[b.dataset.a](b.dataset.v);else render();keep()}});
 app.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;
   const k=f.split('.');if(k[0]==='nm'&&!ui.nm)ui.nm={};
   let o=ui;while(k.length>1)o=o[k.shift()];o[k[0]]=e.target.type==='checkbox'?e.target.checked:e.target.value;
   if(ui.zero){ui.zero=false;const g=$('[data-a=add]');if(g)g.textContent=ui.d.edit!=null?'Änderung speichern':'Runde eintragen'}
   if(f.startsWith('d.')){share(+f.split('.')[2]);preview()}
   keep();if(e.target.dataset.r)render()});
-app.addEventListener('toggle',e=>{if(e.target.id==='dr'||e.target.id==='dn'){ui[e.target.id]=e.target.open;keep()}},true);
+app.addEventListener('toggle',e=>{if(['dr','dn','dc'].includes(e.target.id)){ui[e.target.id]=e.target.open;keep()}},true);
 app.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT')return;e.preventDefault();
   const a=[...app.querySelectorAll('input:not([type=checkbox])')].filter(x=>x.closest('.panel')===e.target.closest('.panel')&&x.offsetParent),n=a[a.indexOf(e.target)+1];
   if(n){n.focus();n.select()}else e.target.blur()});
