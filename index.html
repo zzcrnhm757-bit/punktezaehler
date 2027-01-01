@@ -195,11 +195,11 @@ async function connect(){
     if(!s.metadata.fromCache){clearTimeout(tm);if(sync!=='err')setSync('ok')}
     if(JSON.stringify(n)!==JSON.stringify(remote[t])){
       remote[t]=n;LS.set('pz-cache:'+T,remote);
-      if(t==='drafts')live();else if(t==='matches'&&moved()){note='';render()}else later()}
+      if(t==='drafts'){const l=roster().join('|');if(ui.v!=='match'&&l!==lastR)later();lastR=l;live()}else if(t==='matches'&&moved()){note='';render()}else later()}
     if(t==='matches'&&!s.metadata.fromCache&&!seen){seen=true;flush()}
   },()=>{clearTimeout(tm);setSync('err')});
   setInterval(()=>Object.keys(pend).length&&flush(),20000);addEventListener('online',flush)}
-let stale=false;
+let stale=false,lastR='';
 const typing=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
 function later(){if(typing())stale=true;else render()}
 addEventListener('focusout',()=>setTimeout(()=>{if(stale&&!typing())render()},250));
@@ -244,7 +244,13 @@ const leader=m=>people(ui.m).find(p=>p.dev===m.lead)?.n||'';
 const NEED={add:'write',closer:'write',neg:'write',edit:'lead',delr:'lead',finish:'lead',goon:'lead',again:'lead',delm:'lead',rename:'lead',allow:'lead',leadoff:'lead'};
 const may=a=>{const m=ui.v==='match'&&all('matches')[ui.m];if(!m||!NEED[a])return true;const x=role(m);return x==='all'||x==='lead'||x==='write'&&NEED[a]==='write'};
 const sent=new Set();
-function register(){const m=ui.v==='match'&&all('matches')[ui.m],n=myName();if(!m||!m.lead||!m.players.includes(n))return;
+// Namensliste der Gruppe: drafts/p_<Gerät> = {n: Name}, ein Name je Handy
+const uniq=a=>{const k=new Set();return a.filter(n=>n&&!k.has(n.toLowerCase())&&k.add(n.toLowerCase()))};
+const roster=()=>{const o=all('drafts');return Object.keys(o).filter(k=>k.startsWith('p_')).map(k=>String(o[k].n||'').trim()).sort((a,b)=>a.localeCompare(b))};
+function setName(n){LS.set('pz-me:'+T,n);LS.set('pz-name',n);if(all('drafts')['p_'+DEV]?.n!==n)save('drafts','p_'+DEV,{n})}
+function register(){
+  const me=myName();if(seen&&me&&!sent.has('p'+me)){sent.add('p'+me);setName(me)}
+  const m=ui.v==='match'&&all('matches')[ui.m],n=myName();if(!m||!m.lead||!m.players.includes(n))return;
   const id=ui.m+'_d_'+DEV,key=id+n;if(sent.has(key))return;sent.add(key);const o=all('drafts')[id];if(o?.n===n)return;
   // Anderer Name auf demselben Gerät: Freigabe verfällt
   if(o&&m.lead!==DEV&&all('drafts')[ui.m+'_o_'+DEV])save('drafts',ui.m+'_o_'+DEV,null);
@@ -270,7 +276,7 @@ const reached=m=>{const g=m.g;if(!m.rounds.length)return false;return g.end==='p
 const over=m=>m.end==='done'||(m.end!=='more'&&reached(m));
 const best=m=>{const s=sums(m);return m.g.win==='low'?Math.min(...s):Math.max(...s)};
 const winners=m=>{const s=sums(m),b=best(m);return m.players.filter((_,i)=>s[i]===b)};
-const names=()=>[...new Set(matches().flatMap(m=>m.players))].slice(0,14);
+const names=()=>uniq([myName(),...roster(),...matches().flatMap(m=>m.players)]).slice(0,24);
 // Rohwerte einer Runde -> Punkte
 function score(kind,raw){
   if(kind==='wizard')return raw.b.map((b,i)=>b===raw.t[i]?20+10*b:-10*Math.abs(b-raw.t[i]));
@@ -298,7 +304,10 @@ home(){
   const ms=matches(),run=ms.filter(m=>!over(m)),done=ms.filter(over);
   const w={};done.forEach(m=>winners(m).forEach(n=>w[n]=(w[n]||0)+1));const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,8);
   const it=m=>{const s=sums(m);return`<button class="item" style="--c:${col(m.g.c)}" data-a="open" data-v="${E(m.id)}"><span class="dot"></span><div>${E(m.g.name)}${over(m)?`: ${E(list(winners(m)))} gewinnt`.replace(/gewinnt$/,winners(m).length>1?'gewinnen':'gewinnt'):''}<small>${m.players.map((p,i)=>E(p)+' '+s[i]).join(', ')}</small><small>${new Date(m.ts).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})}, ${m.rounds.length} ${m.rounds.length===1?'Runde':'Runden'}</small></div></button>`};
-  return`<div class="top"><span></span>${inv}</div>${run.length?`<h1>Weiterspielen</h1>${run.slice(0,ui.more?99:3).map(it).join('')}<h2>Neues Spiel</h2>`:'<h1>Was spielt ihr heute?</h1>'}
+  const me=myName(),kn=names().filter(n=>n!==me);
+  return`<div class="top">${me&&!ui.ren?`<button class="link" data-a="ren" aria-label="Du bist ${E(me)}, Namen ändern">Hallo ${E(me)}</button>`:'<span></span>'}${inv}</div>
+  ${!me||ui.ren?`<div class="panel" style="margin-bottom:22px"><h3>Wie heißt du?</h3><p class="soft">Dieses Handy merkt sich deinen Namen, und die anderen können dich direkt auswählen.</p><div class="row"><input class="grow" id="un" data-f="un" maxlength="20" value="${E(ui.un??(me||LS.get('pz-name','')||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="savename">Merken</button></div>${kn.length?`<p class="soft" style="margin-top:12px">Oder tippe dich an, falls du schon dabei warst:</p><div class="wrap">${kn.map(n=>`<button class="chip" data-a="pickname" data-v="${E(n)}">${E(n)}</button>`).join('')}</div>`:''}${ui.ne?`<p class="bad note" role="alert">${E(ui.ne)}</p>`:''}</div>`:''}
+  ${run.length?`<h1>Weiterspielen</h1>${run.slice(0,ui.more?99:3).map(it).join('')}<h2>Neues Spiel</h2>`:'<h1>Was spielt ihr heute?</h1>'}
   <div class="deck">${games().filter(g=>!g.of).map(g=>`<button class="card" style="--c:${col(g.c)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden, ':''}${winT(g)}</span></button>`).join('')}
   <button class="card new" data-a="newgame"><b>Eigenes Spiel</b><i>+</i><span>mit Regeln anlegen</span></button></div>
   ${ws.length?`<h2>Siege</h2><div class="panel">${ws.map(([n,k])=>`<div class="st"><span></span><b>${E(n)}</b><span class="num">${k}</span><div class="bar"><i style="width:${k/ws[0][1]*100}%"></i></div></div>`).join('')}</div>`:''}
@@ -306,12 +315,12 @@ home(){
   ${!ui.more&&(done.length>5||run.length>3)?'<button class="link" data-a="more">Alle Partien zeigen</button>':''}`},
 setup(){
   const g=game(ui.g);if(!g)return views.home();
-  const free=names().filter(n=>!ui.p.some(x=>x.trim()===n)),n=ui.p.filter(x=>x.trim()).length;
+  const free=names().filter(n=>!ui.p.some(x=>x.trim().toLowerCase()===n.toLowerCase())),n=ui.p.filter(x=>x.trim()).length;
   return`${back}<div class="head" style="--c:${col(g.c)}"><h1>${E(g.name)}</h1><p>${goal(g)}, ${winT(g)}</p></div>
   ${g.id==='flip7'||g.of==='flip7'?`<div class="seg" role="group" aria-label="Variante">${[['flip7','Normal'],['fies','Voll fies'],['mega','Mega fies']].map(([k,t])=>`<button data-a="variant" data-v="${k}" aria-pressed="${k===(g.of?(ui.mega?'mega':'fies'):'flip7')}">${t}</button>`).join('')}</div>${ui.mega&&g.of?'<p class="note">Mega fies: Runden können unter 0 gehen, und ein Flip 7 darf anderen 15 Punkte abziehen.</p>':''}`:''}
   <div class="panel"><h3>Wer spielt mit?</h3>
   ${ui.p.map((x,i)=>`<div class="row" style="margin-top:8px"><input class="grow" id="p${i}" data-f="p.${i}" value="${E(x)}" maxlength="20" placeholder="Name" aria-label="Name von Person ${i+1}" autocomplete="off" enterkeyhint="next"><button data-a="delp" data-v="${i}" aria-label="Person ${i+1} entfernen">Weg</button></div>`).join('')}
-  <div class="wrap" style="margin-top:10px"><button class="alt" data-a="addp">Person hinzufügen</button>${free.map(x=>`<button class="chip" data-a="chip" data-v="${E(x)}">${E(x)}</button>`).join('')}</div>
+  <div class="wrap" style="margin-top:10px"><button class="alt" data-a="addp">Person hinzufügen</button></div>${free.length?'<p class="soft" style="margin-top:12px">Bekannte Namen, zum Hinzufügen antippen:</p>':''}<div class="wrap">${free.map(x=>`<button class="chip" data-a="chip" data-v="${E(x)}">${E(x)}</button>`).join('')}</div>
   ${g.end!=='none'?`<label for="lim" style="margin-top:16px">${g.end==='points'?(g.over?'Spiel endet über … Punkten':'Spiel endet ab … Punkten'):'Anzahl Runden'}</label><input id="lim" data-f="lim" inputmode="numeric" value="${E(ui.lim)}" ${g.kind==='wizard'?`placeholder="${wizR(n)} (passend zur Spielerzahl)"`:''}>`:''}
   <label class="chk" style="margin-top:10px"><input type="checkbox" id="lead" data-f="lead" ${ui.lead?'checked':''}>Spielführermodus: Ich bestimme, wer Punkte eintragen darf</label>
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
@@ -324,7 +333,7 @@ match(){
   const mx=g.end==='points'?g.limit:Math.max(1,...s),w=winners(m);
   const rnd=ed?d.edit+1:n+1,me=m.players.indexOf(LS.get('pz-me:'+T,'')),seq=m.players.map((_,i)=>i).sort((x,y)=>(y===me)-(x===me));
   const who=me<0&&!fin&&!(LS.get('pz-watch:'+T,'')===ui.m)?`<div class="panel"><h3>Wer bist du?</h3><div class="wrap" style="margin-top:10px">${m.players.map((p,i)=>`<button class="chip" data-a="iam" data-v="${i}">${E(p)}</button>`).join('')}<button class="link" data-a="watch">Keiner davon</button></div>
-  ${!n?`<div class="row" style="margin-top:10px"><input class="grow" id="np" data-f="np" maxlength="20" value="${E(ui.np||'')}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="join">Mitspielen</button></div>`:''}${ui.je?`<p class="bad note" role="alert">${E(ui.je)}</p>`:''}</div>`:'';
+  ${!n?`<div class="row" style="margin-top:10px"><input class="grow" id="np" data-f="np" maxlength="20" value="${E(ui.np??(myName()||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="join">Mitspielen</button></div>`:''}${ui.je?`<p class="bad note" role="alert">${E(ui.je)}</p>`:''}</div>`:'';
   const ro=role(m),boss=ro==='all'||ro==='lead',ln=leader(m);
   const info=ro==='lead'?`<div class="panel" id="ld">${leadPanel(m)}</div>`:m.lead?`<div class="panel"><p><b>${ro==='write'?'Du darfst Punkte eintragen.':'Du schaust gerade nur zu.'}</b> ${ln?E(ln)+' ist Spielführer':'Es gibt einen Spielführer'}${ro==='write'?' und kann Runden korrigieren.':me<0?'. Tippe zuerst deinen Namen an, dann kannst du freigeschaltet werden.':' und kann dich freischalten.'}</p>
   <details id="dc" ${ui.dc?'open':''}><summary>Spielführung übernehmen</summary><div class="row"><input class="grow" id="lc" data-f="code" inputmode="numeric" maxlength="5" value="${E(ui.code||'')}" placeholder="Code" aria-label="Code der Spielführung" autocomplete="off"><button class="alt" data-a="takeover">Übernehmen</button></div>${ui.ce?`<p class="bad note" role="alert">${E(ui.ce)}</p>`:''}</details>${me>=0?`<button class="link" data-a="unme">Ich bin nicht ${E(m.players[me])}</button>`:''}</div>`:'';
@@ -380,28 +389,31 @@ const fresh=m=>{ui.d={...blank(m.players.length),k:m.k||0};ui.err='';ui.zero=fal
 const create=(g,players,lead)=>{const id=uid();save('matches',id,{ts:Date.now(),players,rounds:[],end:null,g,rev:1,k:1,by:DEV,...(lead||{})});nav({v:'match',m:id,d:{...blank(players.length),k:1}});return id};
 const leadData=async()=>{const c=newCode(),lc=await hash(c);LS.set('pz-code:'+T+lc,c);return{lead:DEV,lc}};
 const act={
+ren(){ui.ren=true;ui.un=myName();render();$('#un').focus()},
+savename(){const n=String(ui.un??LS.get('pz-name','')??'').trim();ui.ne='';if(!n){ui.ne='Trage deinen Namen ein.';return render()}act.pickname(n)},
+pickname(n){setName(n);ui.ren=false;delete ui.un;ui.ne='';document.activeElement?.blur();render()},
 allow(v){const ok=v[0]==='1';save('drafts',ui.m+'_o_'+v.slice(1),{ok});render()},
 async leadon(){const l=await leadData(),m=cur();if(m.lead)return render();Object.assign(m,l);put(m);render();scrollTo(0,0)},
 leadoff(){const m=cur(),o=clone(m),id=ui.m;delete m.lead;delete m.lc;put(m);render();toast('Alle dürfen wieder eintragen',()=>put(o,false,id))},
 async takeover(){const c=String(ui.code||'').trim(),h=await hash(c),m=cur();ui.ce='';if(h!==m.lc){ui.ce='Der Code stimmt nicht.';return render()}
   LS.set('pz-code:'+T+h,c);m.lead=DEV;ui.code='';put(m);render()},
-unme(){LS.set('pz-me:'+T,'');LS.set('pz-watch:'+T,'');save('drafts',ui.m+'_o_'+DEV,null);save('drafts',ui.m+'_d_'+DEV,null);sent.clear();render()},
+unme(){LS.set('pz-me:'+T,'');save('drafts','p_'+DEV,null);LS.set('pz-watch:'+T,'');save('drafts',ui.m+'_o_'+DEV,null);save('drafts',ui.m+'_d_'+DEV,null);sent.clear();render()},
 invite(){nav({v:'invite',prev:{...ui,err:''}})},back(){nav(ui.prev||{v:'home'})},
 send(){navigator.share({title:'Punktezähler',text:'Mach mit beim Punktezählen',url:link()}).catch(()=>{})},
 async copy(){try{await navigator.clipboard.writeText(link());ui.ok=true}catch{getSelection().selectAllChildren($('.url'))}render();ui.ok=false},
 newgroup(){if(!ui.sure){ui.sure=true;return render()}LS.set('pz-last',null);location.hash='#g-'+newT()},
-iam(v){LS.set('pz-me:'+T,cur().players[v]);render()},watch(){LS.set('pz-watch:'+T,ui.m);render()},
-join(){const m=cur(),x=(ui.np||'').trim();ui.je='';
+iam(v){setName(cur().players[v]);render()},watch(){LS.set('pz-watch:'+T,ui.m);render()},
+join(){const m=cur(),x=(ui.np??myName()).trim();ui.je='';
   if(!x)ui.je='Trage deinen Namen ein.';
   else if(m.players.some(p=>p.toLowerCase()===x.toLowerCase()))ui.je='Den Namen gibt es schon. Tippe ihn oben an.';
   else if(m.rounds.length)ui.je='Die erste Runde ist schon eingetragen.';
   if(ui.je)return render();
   m.players.push(x);if(m.g.kind==='wizard'&&m.g.limit===wizR(m.players.length-1))m.g.limit=wizR(m.players.length);
-  LS.set('pz-me:'+T,x);ui.np='';put(m,true);fresh(m);document.activeElement?.blur();render()},
+  setName(x);delete ui.np;put(m,true);fresh(m);document.activeElement?.blur();render()},
 home(){nav({v:'home'})},more(){ui.more=true;render()},
 setup(v){if(v==='flip7'){const k=LS.get('pz-flip:'+T,'flip7');act.prepare(k==='flip7'?k:'flip7fies');ui.mega=k==='mega';keep();render()}else act.prepare(v)},
 variant(k){const old=game(ui.g),g=game(k==='flip7'?k:'flip7fies');if(String(ui.lim)===String(old.limit))ui.lim=g.limit;ui.g=g.id;ui.mega=k==='mega';ui.err='';LS.set('pz-flip:'+T,k);render()},
-prepare(v){const g=game(v),last=matches()[0]?.players,p=last?[...last]:['',''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||'',lead:LS.get('pz-lead:'+T,false)})},
+prepare(v){const g=game(v),last=matches()[0]?.players,p=last?[...last]:[myName(),''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||'',lead:LS.get('pz-lead:'+T,false)})},
 addp(){ui.p.push('');render();document.getElementById('p'+(ui.p.length-1)).focus()},
 delp(v){ui.p.splice(+v,1);if(!ui.p.length)ui.p.push('');render()},
 chip(v){const i=ui.p.findIndex(x=>!x.trim());i<0?ui.p.push(v):ui.p[i]=v;render()},
@@ -444,7 +456,7 @@ finish(){const m=cur(),o=clone(m),id=ui.m;m.end='done';put(m);render();scrollTo(
 goon(){const m=cur();m.end='more';put(m,true);fresh(m);render();$('#form').scrollIntoView({block:'center'})},
 again(){const m=cur(),old=ui.m,ok=people(old).filter(p=>p.ok),id=create(m.g,m.players,m.lead?{lead:m.lead,lc:m.lc}:null);ok.forEach(p=>save('drafts',id+'_o_'+p.dev,{ok:true}));m.next=id;put(m,false,old)},
 delm(){const o=cur(),id=ui.m;save('matches',id,null);Object.keys(all('drafts')).filter(k=>k.startsWith(id+'_')&&!/_[do]_/.test(k)).forEach(k=>save('drafts',k,null));nav({v:'home'});toast('Partie gelöscht',()=>put(o,true,id))},
-rename(){const m=cur(),mi=m.players.indexOf(LS.get('pz-me:'+T,''));m.players=m.players.map((p,i)=>(ui.nm?.[i]??p).trim()||p);if(new Set(m.players.map(x=>x.toLowerCase())).size<m.players.length){ui.err='Zwei Personen haben denselben Namen.';return render()}ui.err='';if(mi>=0)LS.set('pz-me:'+T,m.players[mi]);put(m);ui.nm=null;ui.dn=false;render()},
+rename(){const m=cur(),mi=m.players.indexOf(LS.get('pz-me:'+T,''));m.players=m.players.map((p,i)=>(ui.nm?.[i]??p).trim()||p);if(new Set(m.players.map(x=>x.toLowerCase())).size<m.players.length){ui.err='Zwei Personen haben denselben Namen.';return render()}ui.err='';if(mi>=0)setName(m.players[mi]);put(m);ui.nm=null;ui.dn=false;render()},
 newgame(){nav({v:'edit',g:null,f:{name:'',win:'high',end:'points',limit:'100',over:false,rules:'',c:COL[6]}})},
 editgame(v){const g=clone(game(v));delete g.id;nav({v:'edit',g:v,f:g})},
 color(v){ui.f.c=v;render()},
