@@ -89,6 +89,18 @@ Ablauf: Reihum entscheidest du, ob du noch eine Karte nimmst oder aussteigst. Li
 Wertung: Zahlenkarten addieren, zuerst x2 anwenden, dann die Pluskarten dazuzählen. Sieben verschiedene Zahlen beenden die Runde sofort und bringen 15 Punkte extra.
 
 Bei Gleichstand an der Spitze: eine Stechrunde spielen.`},
+{id:'flip7fies',name:'Flip 7 voll fies',c:'#a84300',win:'high',end:'points',limit:200,min:3,max:18,kind:'fies',rules:`Ziel: 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl. Bei Gleichstand spielt ihr weiter, bis jemand allein vorn liegt.
+
+Ablauf: Wie bei Flip 7 nimmst du reihum noch eine Karte oder hörst auf. Liegt eine Zahl doppelt vor dir, bist du raus und bekommst 0 Punkte. Auch wer schon aufgehört hat, kann noch fiese Karten abbekommen.
+
+Besondere Zahlen:
+Die 0: Deine Runde zählt 0 Punkte, außer du schaffst einen Flip 7.
+Glücklose 7: Alle deine anderen Zahlen- und Minuskarten kommen weg.
+Glückliche 13: Davon darfst du zwei haben, erst die dritte wirft dich raus.
+
+Wertung in dieser Reihenfolge: Zahlenkarten addieren, bei der Karte ÷2 halbieren und abrunden, Minuskarten (−2 bis −10) abziehen. Weniger als 0 gibt es nicht. Ein Flip 7 bringt zum Schluss 15 Punkte extra. Trage in der Partie nur Zahlen und Minus ein, die App rechnet.
+
+Mega fies: Eine Runde kann unter 0 gehen, Minuskarten treffen auch Leute, die schon raus sind, und beim Flip 7 darfst du statt der 15 Extrapunkte jemand anderem 15 Punkte abziehen.`},
 {id:'6nimmt',name:'6 nimmt!',c:'#6a2c91',win:'low',end:'points',limit:66,over:true,min:2,max:10,rules:`Ziel: Möglichst wenige Hornochsen sammeln. Das Spiel endet, sobald jemand insgesamt über 66 Hornochsen hat. Die niedrigste Summe gewinnt.
 
 Ablauf: Jeder bekommt 10 Karten, vier Karten starten die Reihen. Alle legen verdeckt eine Karte und decken gleichzeitig auf. Die niedrigste wird zuerst angelegt, immer an die Reihe mit der kleinsten Differenz. Wer die sechste Karte legt, nimmt die fünf Karten der Reihe. Passt deine Karte nirgends, nimmst du eine Reihe deiner Wahl.
@@ -199,15 +211,21 @@ function pull(){
   const o=all('drafts'),k=ui.d.k||0,f=document.activeElement?.id;
   m.players.forEach((_,i)=>{const x=o[ui.m+'_'+i];if(!x||x.k!==k||timers[ui.m+'_'+i])return;
     if(f!=='a'+i)ui.d.a[i]=String(x.a??'');if(f!=='b'+i)ui.d.b[i]=String(x.b??'')});
-  const c=o[ui.m+'_c'];if(c&&c.k===k)ui.d.c=c.c}
+  for(const t of'chx'){const c=o[ui.m+'_'+t];if(c&&c.k===k)ui.d[t]=c.c??null}}
 function live(){
   if(ui.v!=='match'||ui.d?.edit!=null)return;pull();
   for(const t of['a','b'])ui.d[t].forEach((v,i)=>{const e=document.getElementById(t+i);if(e&&e!==document.activeElement&&e.value!==v)e.value=v});
-  const c=$('#cl'),m=all('matches')[ui.m];if(c&&m)c.innerHTML=closers(m)}
+  const m=all('matches')[ui.m];if(m)for(const t of'chx'){const c=$('#cl'+t);if(c)c.innerHTML=picks(m,t)}preview()}
 function share(i){if(ui.d.edit!=null)return;
   const id=ui.m+'_'+i,d=ui.d,go=()=>{delete timers[id];save('drafts',id,{k:d.k||0,a:d.a[i],b:d.b[i]})};
   clearTimeout(timers[id]);timers[id]=setTimeout(go,350)}
-const closers=m=>m.players.map((p,i)=>`<button class="${ui.d.c===i?'':'chip'}" ${ui.d.c===i?'style="background:var(--act);color:var(--actink)"':''} aria-pressed="${ui.d.c===i}" data-a="closer" data-v="${i}">${E(p)}</button>`).join('');
+const pick=(t,i,p)=>{const on=ui.d[t]===i;return`<button class="${on?'':'chip'}" ${on?'style="background:var(--act);color:var(--actink)"':''} aria-pressed="${on}" data-a="closer" data-v="${t}${i}">${E(p)}</button>`};
+const picks=(m,t)=>m.players.map((p,i)=>t==='x'&&i===ui.d.c?'':pick(t,i,p)).join('');
+// Flip 7 voll fies: Rohwerte aus dem Formular und Vorschau je Person
+const fies=k=>k==='fies'||k==='mega';
+const rawF=d=>({r:d.a.map(x=>int(x)??0),b:d.b.map(x=>Math.abs(int(x)??0)),c:d.c,h:d.h??null,x:d.x??null});
+function preview(){const m=all('matches')[ui.m];if(ui.v!=='match'||!m||!fies(m.g.kind))return;
+  score(m.g.kind,rawF(ui.d)).forEach((v,i)=>{const e=$('#pv'+i);if(e)e.textContent=`zählt ${v}`});const w=$('#xw');if(w)w.hidden=ui.d.c==null}
 
 // ---------- Daten ----------
 const games=()=>{const o=all('games'),b=BASE.map(g=>o[g.id]?{...g,...o[g.id],id:g.id}:g);
@@ -226,13 +244,17 @@ const names=()=>[...new Set(matches().flatMap(m=>m.players))].slice(0,14);
 // Rohwerte einer Runde -> Punkte
 function score(kind,raw){
   if(kind==='wizard')return raw.b.map((b,i)=>b===raw.t[i]?20+10*b:-10*Math.abs(b-raw.t[i]));
+  if(fies(kind)){
+    const mega=kind==='mega',p=raw.r.map((v,i)=>{const s=(raw.h===i?Math.floor(v/2):v)-raw.b[i];return mega?s:Math.max(0,s)});
+    if(raw.c!=null){if(mega&&raw.x!=null&&raw.x!==raw.c)p[raw.x]-=15;else p[raw.c]+=15}
+    return p}
   const p=[...raw.r];
   if(kind==='skyjo'&&raw.c!=null&&p[raw.c]>0&&p.some((v,i)=>i!==raw.c&&v<=p[raw.c]))p[raw.c]*=2;
   return p}
 
 // ---------- Oberfläche ----------
 let ui={v:'home'};
-const blank=n=>({a:Array(n).fill(''),b:Array(n).fill(''),c:null,edit:null});
+const blank=n=>({a:Array(n).fill(''),b:Array(n).fill(''),c:null,h:null,x:null,edit:null});
 function nav(o){note='';ui=o;keep();render();scrollTo(0,0)}
 const keep=()=>LS.set('pz-ui:'+T,ui);
 const inv='<button class="alt" data-a="invite">Mitspieler einladen</button>';
@@ -247,7 +269,7 @@ home(){
   const w={};done.forEach(m=>winners(m).forEach(n=>w[n]=(w[n]||0)+1));const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,8);
   const it=m=>{const s=sums(m);return`<button class="item" style="--c:${col(m.g.c)}" data-a="open" data-v="${E(m.id)}"><span class="dot"></span><div>${E(m.g.name)}${over(m)?`: ${E(list(winners(m)))} gewinnt`.replace(/gewinnt$/,winners(m).length>1?'gewinnen':'gewinnt'):''}<small>${m.players.map((p,i)=>E(p)+' '+s[i]).join(', ')}</small><small>${new Date(m.ts).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})}, ${m.rounds.length} ${m.rounds.length===1?'Runde':'Runden'}</small></div></button>`};
   return`<div class="top"><span></span>${inv}</div>${run.length?`<h1>Weiterspielen</h1>${run.slice(0,ui.more?99:3).map(it).join('')}<h2>Neues Spiel</h2>`:'<h1>Was spielt ihr heute?</h1>'}
-  <div class="deck">${games().map(g=>`<button class="card" style="--c:${col(g.c)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden':'Punkte'}, ${winT(g)}</span></button>`).join('')}
+  <div class="deck">${games().map(g=>`<button class="card" style="--c:${col(g.c)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden, ':''}${winT(g)}</span></button>`).join('')}
   <button class="card new" data-a="newgame"><b>Eigenes Spiel</b><i>+</i><span>mit Regeln anlegen</span></button></div>
   ${ws.length?`<h2>Siege</h2><div class="panel">${ws.map(([n,k])=>`<div class="st"><span></span><b>${E(n)}</b><span class="num">${k}</span><div class="bar"><i style="width:${k/ws[0][1]*100}%"></i></div></div>`).join('')}</div>`:''}
   ${done.length?`<h2>Gespielt</h2>${done.slice(0,ui.more?999:5).map(it).join('')}`:''}
@@ -260,21 +282,23 @@ setup(){
   ${ui.p.map((x,i)=>`<div class="row" style="margin-top:8px"><input class="grow" id="p${i}" data-f="p.${i}" value="${E(x)}" maxlength="20" placeholder="Name" aria-label="Name von Person ${i+1}" autocomplete="off" enterkeyhint="next"><button data-a="delp" data-v="${i}" aria-label="Person ${i+1} entfernen">Weg</button></div>`).join('')}
   <div class="wrap" style="margin-top:10px"><button class="alt" data-a="addp">Person hinzufügen</button>${free.map(x=>`<button class="chip" data-a="chip" data-v="${E(x)}">${E(x)}</button>`).join('')}</div>
   ${g.end!=='none'?`<label for="lim" style="margin-top:16px">${g.end==='points'?(g.over?'Spiel endet über … Punkten':'Spiel endet ab … Punkten'):'Anzahl Runden'}</label><input id="lim" data-f="lim" inputmode="numeric" value="${E(ui.lim)}" ${g.kind==='wizard'?`placeholder="${wizR(n)} (passend zur Spielerzahl)"`:''}>`:''}
+  ${g.kind==='fies'?`<label class="chk" style="margin-top:10px"><input type="checkbox" id="mega" data-f="mega" ${ui.mega?'checked':''}>Mega fies spielen (Runden können unter 0 gehen)</label>`:''}
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
   <button class="go" data-a="start">Spiel starten</button></div>
   <div class="panel"><h3>Regeln</h3><p class="rules">${E(g.rules||'Noch keine Regeln eingetragen.')}</p><button class="alt" data-a="editgame" data-v="${E(g.id)}">Spiel und Regeln bearbeiten</button></div>`},
 match(){
   const m=matches().find(x=>x.id===ui.m);if(!m)return views.home();
-  const g=m.g,s=sums(m),b=best(m),fin=over(m),n=m.rounds.length,d=ui.d,ed=d.edit!=null,wiz=g.kind==='wizard';
+  const g=m.g,s=sums(m),b=best(m),fin=over(m),n=m.rounds.length,d=ui.d,ed=d.edit!=null,wiz=g.kind==='wizard',fi=fies(g.kind),pv=fi?score(g.kind,rawF(d)):[];
   const ord=m.players.map((p,i)=>i).sort((x,y)=>(g.win==='low'?1:-1)*(s[x]-s[y]));
   const mx=g.end==='points'?g.limit:Math.max(1,...s),w=winners(m);
   const rnd=ed?d.edit+1:n+1,me=m.players.indexOf(LS.get('pz-me:'+T,'')),seq=m.players.map((_,i)=>i).sort((x,y)=>(y===me)-(x===me));
   const who=me<0&&!fin&&!(LS.get('pz-watch:'+T,'')===ui.m)?`<div class="panel"><h3>Wer bist du?</h3><div class="wrap" style="margin-top:10px">${m.players.map((p,i)=>`<button class="chip" data-a="iam" data-v="${i}">${E(p)}</button>`).join('')}<button class="link" data-a="watch">Keiner davon</button></div>
   ${!n?`<div class="row" style="margin-top:10px"><input class="grow" id="np" data-f="np" maxlength="20" value="${E(ui.np||'')}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="join">Mitspielen</button></div>`:''}${ui.je?`<p class="bad note" role="alert">${E(ui.je)}</p>`:''}</div>`:'';
-  const form=!fin||ed?`<div class="panel" id="form"><h3>${ed?`Runde ${rnd} ändern`:`Runde ${rnd}`}</h3>${ed?'':'<p class="soft">Alle in der App sehen die Eingaben sofort. Wenn alles stimmt, trägt eine Person die Runde ein.</p>'}${wiz?`<p class="soft">${rnd} ${rnd===1?'Karte':'Karten'} pro Person</p><div class="ent w soft"><span></span><span style="text-align:center">Ansage</span><span style="text-align:center">Stiche</span></div>`:''}
-  ${seq.map(i=>[m.players[i],i]).map(([p,i])=>wiz?`<div class="ent w ${i===me?'me':''}"><b>${E(p)}</b><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" value="${E(d.b[i])}" aria-label="Ansage ${E(p)}" autocomplete="off"><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" value="${E(d.a[i])}" aria-label="Stiche ${E(p)}" autocomplete="off"></div>`:
+  const form=!fin||ed?`<div class="panel" id="form"><h3>${ed?`Runde ${rnd} ändern`:`Runde ${rnd}`}</h3>${ed?'':'<p class="soft">Alle in der App sehen die Eingaben sofort. Wenn alles stimmt, trägt eine Person die Runde ein.</p>'}${fi?'<p class="soft">Zahlen: Summe deiner Zahlenkarten, 0 wenn du raus bist. Minus: Summe deiner Minuskarten, leer wenn keine.</p><div class="ent w soft"><span></span><span style="text-align:center">Zahlen</span><span style="text-align:center">Minus</span></div>':''}${wiz?`<p class="soft">${rnd} ${rnd===1?'Karte':'Karten'} pro Person</p><div class="ent w soft"><span></span><span style="text-align:center">Ansage</span><span style="text-align:center">Stiche</span></div>`:''}
+  ${seq.map(i=>[m.players[i],i]).map(([p,i])=>fi?`<div class="ent w ${i===me?'me':''}"><span><b>${E(p)}</b><small id="pv${i}" style="display:block">zählt ${pv[i]}</small></span><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" aria-label="Zahlenkarten ${E(p)}" autocomplete="off"><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.b[i])}" placeholder="–" aria-label="Minuskarten ${E(p)}" autocomplete="off"></div>`:wiz?`<div class="ent w ${i===me?'me':''}"><b>${E(p)}</b><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" value="${E(d.b[i])}" aria-label="Ansage ${E(p)}" autocomplete="off"><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" value="${E(d.a[i])}" aria-label="Stiche ${E(p)}" autocomplete="off"></div>`:
   `<div class="ent ${i===me?'me':''}"><b>${E(p)}</b><button class="pm" data-a="neg" data-v="${i}" aria-label="Vorzeichen für ${E(p)} wechseln">±</button><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" placeholder="0" aria-label="Punkte ${E(p)}" autocomplete="off"></div>`).join('')}
-  ${g.kind==='skyjo'?`<p style="margin-top:14px"><b>Wer hat die Runde beendet?</b></p><div class="wrap" id="cl">${closers(m)}</div>`:''}
+  ${g.kind==='skyjo'?`<p style="margin-top:14px"><b>Wer hat die Runde beendet?</b></p><div class="wrap" id="clc">${picks(m,'c')}</div>`:''}
+  ${fi?`<p style="margin-top:14px"><b>Wer hat die Karte ÷2?</b> <small>Antippen, falls im Spiel</small></p><div class="wrap" id="clh">${picks(m,'h')}</div><p style="margin-top:14px"><b>Wer hat einen Flip 7 geschafft?</b> <small>Antippen, falls jemand</small></p><div class="wrap" id="clc">${picks(m,'c')}</div>${g.kind==='mega'?`<div id="xw" ${d.c==null?'hidden':''}><p style="margin-top:14px"><b>Stattdessen jemandem 15 abziehen?</b> <small>Ohne Auswahl gibt es 15 extra</small></p><div class="wrap" id="clx">${picks(m,'x')}</div></div>`:''}`:''}
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
   <button class="go" data-a="add">${ui.zero?'Leere Felder als 0 zählen':ed?'Änderung speichern':'Runde eintragen'}</button>
   ${ed?'<div class="row"><button class="link" data-a="cancel">Abbrechen</button><button class="link bad" data-a="delr">Runde löschen</button></div>':''}</div>`:'';
@@ -343,13 +367,14 @@ start(){
   else if(new Set(p.map(x=>x.toLowerCase())).size<p.length)ui.err='Zwei Personen haben denselben Namen.';
   else if(g.end!=='none'&&!(lim>0))ui.err='Trage eine Zahl über 0 ein, bei der das Spiel endet.';
   if(ui.err)return render();
-  create({name:g.name,c:g.c,win:g.win,end:g.end,limit:g.end==='none'?0:lim,over:!!g.over,kind:g.kind||'',rules:g.rules||''},p)},
+  const mega=g.kind==='fies'&&ui.mega;create({name:g.name+(mega?' (mega)':''),c:g.c,win:g.win,end:g.end,limit:g.end==='none'?0:lim,over:!!g.over,kind:mega?'mega':g.kind||'',rules:g.rules||''},p)},
 open(v){const m=all('matches')[v];nav({v:'match',m:v,d:{...blank(m.players.length),k:m.k||0}})},
 neg(v){const x=String(ui.d.a[v]).trim();ui.d.a[v]=/^[-−]/.test(x)?x.slice(1):'-'+x;render();const e=document.getElementById('a'+v);e.focus();e.setSelectionRange(9,9);share(+v)},
-closer(v){ui.d.c=ui.d.c===+v?null:+v;ui.err='';if(ui.d.edit==null)save('drafts',ui.m+'_c',{k:ui.d.k||0,c:ui.d.c});render()},
+closer(v){const t=v[0],i=+v.slice(1),d=ui.d,set=(t,x)=>{d[t]=x;if(d.edit==null)save('drafts',ui.m+'_'+t,{k:d.k||0,c:x})};
+  set(t,d[t]===i?null:i);if(t==='c'&&d.x!=null&&(d.c==null||d.c===d.x))set('x',null);ui.err='';render()},
 add(){
   const m=cur(),d=ui.d,wiz=m.g.kind==='wizard',ed=d.edit!=null;ui.err='';
-  const F=wiz?[...d.b,...d.a]:d.a,miss=F.some(x=>!String(x).trim()),bad=F.some(x=>String(x).trim()&&int(x)===null);
+  const F=wiz?[...d.b,...d.a]:d.a,miss=F.some(x=>!String(x).trim()),fi=fies(m.g.kind),bad=[...F,...fi?d.b:[]].some(x=>String(x).trim()&&int(x)===null);
   if(bad){ui.err='Bitte nur ganze Zahlen eintragen.';return render()}
   if(miss&&!ui.zero){const who=m.players.filter((_,i)=>!String(d.a[i]).trim()||wiz&&!String(d.b[i]).trim());ui.err=`Es fehlt noch etwas bei ${list(who)}.`;ui.zero=true;return render()}
   const n=a=>a.map(x=>int(x)??0);let r;
@@ -357,19 +382,20 @@ add(){
     r={b:n(d.b),t:n(d.a)};const k=ed?d.edit+1:m.rounds.length+1,sum=r.t.reduce((a,b)=>a+b,0);
     if([...r.b,...r.t].some(x=>x<0)){ui.err='Ansagen und Stiche können nicht negativ sein.';ui.zero=false;return render()}
     if(sum!==k){ui.err=`Zusammen müssen es ${k} ${k===1?'Stich':'Stiche'} sein, eingetragen sind ${sum}.`;ui.zero=false;return render()}
+  }else if(fi){r=rawF(d);if(r.r.some(x=>x<0)){ui.err='Bei Zahlen nur Werte ab 0 eintragen. Minuskarten gehören in das Feld Minus.';ui.zero=false;return render()}
   }else{r={r:n(d.a),c:d.c};
     if(m.g.kind==='skyjo'&&d.c==null){ui.err='Tippe an, wer die Runde beendet hat.';return render()}}
   r.p=score(m.g.kind,r);
   if(ed)m.rounds[d.edit]=r;else m.rounds.push(r);
   for(const t in timers){clearTimeout(timers[t]);delete timers[t]}
   put(m,!ed);fresh(m);document.activeElement?.blur();render();scrollTo({top:0})},
-edit(v){const m=cur(),r=m.rounds[v];ui.d={a:(r.t||r.r).map(String),b:(r.b||r.r).map(String),c:r.c??null,edit:+v};ui.err='';ui.zero=false;render();$('#form').scrollIntoView({block:'center'})},
+edit(v){const m=cur(),r=m.rounds[v];ui.d={a:(r.t||r.r).map(String),b:(r.b||r.r).map(String),c:r.c??null,h:r.h??null,x:r.x??null,edit:+v};ui.err='';ui.zero=false;render();$('#form').scrollIntoView({block:'center'})},
 cancel(){fresh(cur());render()},
 delr(){const m=cur(),o=clone(m),id=ui.m;m.rounds.splice(ui.d.edit,1);put(m,true);fresh(m);render();toast('Runde gelöscht',()=>put(o,true,id))},
 finish(){const m=cur(),o=clone(m),id=ui.m;m.end='done';put(m);render();scrollTo(0,0);toast('Spiel beendet',()=>put(o,true,id))},
 goon(){const m=cur();m.end='more';put(m,true);fresh(m);render();$('#form').scrollIntoView({block:'center'})},
 again(){const m=cur(),old=ui.m,id=create(m.g,m.players);m.next=id;put(m,false,old)},
-delm(){const o=cur(),id=ui.m;save('matches',id,null);[...o.players.keys(),'c'].forEach(i=>all('drafts')[id+'_'+i]&&save('drafts',id+'_'+i,null));nav({v:'home'});toast('Partie gelöscht',()=>put(o,true,id))},
+delm(){const o=cur(),id=ui.m;save('matches',id,null);[...o.players.keys(),'c','h','x'].forEach(i=>all('drafts')[id+'_'+i]&&save('drafts',id+'_'+i,null));nav({v:'home'});toast('Partie gelöscht',()=>put(o,true,id))},
 rename(){const m=cur(),mi=m.players.indexOf(LS.get('pz-me:'+T,''));m.players=m.players.map((p,i)=>(ui.nm?.[i]??p).trim()||p);if(new Set(m.players.map(x=>x.toLowerCase())).size<m.players.length){ui.err='Zwei Personen haben denselben Namen.';return render()}ui.err='';if(mi>=0)LS.set('pz-me:'+T,m.players[mi]);put(m);ui.nm=null;ui.dn=false;render()},
 newgame(){nav({v:'edit',g:null,f:{name:'',win:'high',end:'points',limit:'100',over:false,rules:'',c:COL[6]}})},
 editgame(v){const g=clone(game(v));delete g.id;nav({v:'edit',g:v,f:g})},
@@ -389,7 +415,7 @@ app.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;
   const k=f.split('.');if(k[0]==='nm'&&!ui.nm)ui.nm={};
   let o=ui;while(k.length>1)o=o[k.shift()];o[k[0]]=e.target.type==='checkbox'?e.target.checked:e.target.value;
   if(ui.zero){ui.zero=false;const g=$('[data-a=add]');if(g)g.textContent=ui.d.edit!=null?'Änderung speichern':'Runde eintragen'}
-  if(f.startsWith('d.'))share(+f.split('.')[2]);
+  if(f.startsWith('d.')){share(+f.split('.')[2]);preview()}
   keep();if(e.target.dataset.r)render()});
 app.addEventListener('toggle',e=>{if(e.target.id==='dr'||e.target.id==='dn'){ui[e.target.id]=e.target.open;keep()}},true);
 app.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT')return;e.preventDefault();
