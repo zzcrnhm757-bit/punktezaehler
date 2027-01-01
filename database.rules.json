@@ -1,0 +1,30 @@
+{
+  "rules": {
+    "t": {
+      "$t": {
+        ".read": "$t.length == 22",
+        "matches": {
+          "$m": {
+            ".write": "$t.length == 22 && (!data.exists() || !newData.exists() || newData.child('rev').val() > data.child('rev').val())",
+            ".validate": "$m.length < 40 && newData.child('rev').isNumber() && newData.child('j').isString() && newData.child('j').val().length < 100000",
+            "$x": { ".validate": "$x == 'rev' || $x == 'j'" }
+          }
+        },
+        "games": {
+          "$g": {
+            ".write": "$t.length == 22",
+            ".validate": "$g.length < 40 && newData.child('j').isString() && newData.child('j').val().length < 20000",
+            "$x": { ".validate": "$x == 'j'" }
+          }
+        },
+        "drafts": {
+          "$d": {
+            ".write": "$t.length == 22",
+            ".validate": "$d.length < 50 && newData.child('j').isString() && newData.child('j').val().length < 500",
+            "$x": { ".validate": "$x == 'j'" }
+          }
+        }
+      }
+    }
+  }
+}
