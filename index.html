@@ -80,6 +80,8 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.65}fieldset:disa
 .perm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,210px);gap:8px;align-items:center;margin-top:8px}.perm .seg{margin:0;background:var(--line);border-radius:14px;padding:4px}.seg.two{grid-template-columns:1fr 1fr}.perm .seg button{font-size:14px}
 .seg [data-a=variant]{border-bottom:5px solid var(--c)}.seg [data-a=variant][aria-pressed=true]{background:var(--c);color:#fff}
 .x{width:48px;flex:none;padding:0;font-size:20px}
+.ent.f{grid-template-columns:minmax(0,1fr) auto 92px}
+.fl{display:inline-flex;align-items:center;gap:8px;padding:4px 6px 4px 0;font-size:14px;white-space:nowrap}.fl i{width:24px;height:24px;border:2px solid var(--soft);border-radius:7px;display:grid;place-items:center;font:800 16px/1 system-ui}.fl[aria-checked=true] i{background:var(--act);color:var(--actink);border-color:var(--act)}
 </style></head><body><main id="app"></main><div id="toast" role="status"></div>
 <script src="config.js"></script><script src="lib/firebase-app-compat.js"></script><script src="lib/firebase-database-compat.js"></script><script src="lib/qrcode.js"></script>
 <script>
@@ -87,11 +89,11 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.65}fieldset:disa
 // ---------- Spiele ----------
 // win: low|high · end: points|rounds|none · over: Ende erst ÜBER dem Limit · kind: Sonderwertung
 const BASE=[
-{id:'flip7',name:'Flip 7',c:'#00738a',win:'high',end:'points',limit:200,min:3,max:18,rules:`Ziel: Als Erste oder Erster 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl.
+{id:'flip7',name:'Flip 7',c:'#00738a',win:'high',end:'points',limit:200,min:3,max:18,kind:'flip',rules:`Ziel: Als Erste oder Erster 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl.
 
 Ablauf: Reihum entscheidest du, ob du noch eine Karte nimmst oder aussteigst. Liegt eine Zahl doppelt vor dir, bist du raus und bekommst 0 Punkte für die Runde.
 
-Wertung: Zahlenkarten addieren, zuerst x2 anwenden, dann die Pluskarten dazuzählen. Sieben verschiedene Zahlen beenden die Runde sofort und bringen 15 Punkte extra.
+Wertung: Zahlenkarten addieren, zuerst x2 anwenden, dann die Pluskarten dazuzählen. Sieben verschiedene Zahlen sind ein Flip 7, beenden die Runde sofort und bringen 15 Punkte extra. Trage die Punkte ohne diese 15 ein und setze den Haken bei Flip 7.
 
 Bei Gleichstand an der Spitze: eine Stechrunde spielen.`},
 {id:'flip7fies',name:'Flip 7 voll fies',c:'#b85300',win:'high',end:'points',limit:200,min:3,max:18,kind:'fies',of:'flip7',rules:`Ziel: 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl. Bei Gleichstand spielt ihr weiter, bis jemand allein vorn liegt.
@@ -149,7 +151,18 @@ Wertung: Vorhersage richtig bringt 20 Punkte plus 10 je Stich. Falsch kostet 10 
 
 Ablauf: Karte mit gleicher Farbe, Zahl oder gleichem Zeichen ablegen, sonst ziehen. Bei der vorletzten Karte "Uno" rufen.
 
-Wertung: Nur wer die Runde gewinnt, bekommt Punkte, und zwar für alle Karten, die die anderen noch haben. Zahlenkarten nach Wert, Zieh Zwei, Richtungswechsel und Aussetzen je 20, Farbwahl und Zieh Vier je 50. Alle anderen tragen 0 ein.`}];
+Wertung: Nur wer die Runde gewinnt, bekommt Punkte, und zwar für alle Karten, die die anderen noch haben. Zahlenkarten nach Wert, Zieh Zwei, Richtungswechsel und Aussetzen je 20, Farbwahl und Zieh Vier je 50. Alle anderen tragen 0 ein.`},
+{id:'nonstop',name:'Nonstop Cards',c:'#1f7040',win:'high',end:'points',limit:10,min:2,max:8,kind:'platz',rules:`Ziel: Als Erste oder Erster 10 Punkte erreichen. Ihr könnt vorher auch ein anderes Ziel ausmachen.
+
+Ablauf: Jeder bekommt 8 Buchstabenkarten. Die App zum Spiel nennt ein Thema, und alle suchen gleichzeitig passende Begriffe. Passt der Anfangsbuchstabe zu einer deiner Karten, legst du sie ab. Die Nonstop-Cards-Karte ist ein Joker für jeden Buchstaben. Doppelte Antworten zu einem Thema gelten nicht. Für falsche Antworten ziehst du eine Strafkarte.
+
+Rundenende: Sobald nur noch eine Person Karten auf der Hand hat.
+
+Wertung ab 4 Personen: 1. Platz 3 Punkte, 2. Platz 2 Punkte, letzter Platz 0 Punkte, alle anderen 1 Punkt.
+Zu dritt: 2, 1 und 0 Punkte.
+Zu zweit: 1 und 0 Punkte.
+
+Bei Gleichstand am Ende könnt ihr eine Stechrunde spielen. Tippe in der Partie nur die Plätze an, die App rechnet.`}];
 const COL=['#00738a','#6a2c91','#1660b8','#bd1f33','#2f2d73','#1c1530','#a84300','#1f7040','#ad2470'];
 const $=s=>document.querySelector(s),app=$('#app');
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -242,12 +255,17 @@ function live(){
 function share(i){if(ui.d.edit!=null||!may('add'))return;
   const id=ui.m+'_'+i,d=ui.d,go=()=>{delete timers[id];save('drafts',id,{k:d.k||0,a:d.a[i],b:d.b[i]})};
   clearTimeout(timers[id]);timers[id]=setTimeout(go,350)}
-const pick=(t,i,p)=>{const on=ui.d[t]===i;return`<button class="${on?'':'chip'}" ${on?'style="background:var(--act);color:var(--actink)"':''} aria-pressed="${on}" data-a="closer" data-v="${t}${i}">${E(p)}</button>`};
-const picks=(m,t)=>m.players.map((p,i)=>t==='x'&&i===ui.d.c?'':pick(t,i,p)).join('')+(t==='c'&&m.g.kind==='cabo'?pick('c',-1,'Niemand'):'');
+const pick=(t,i,p)=>{const on=ui.d[t]===i;return`<button class="${on?'':'chip'}" ${on?'style="background:var(--act);color:var(--actink)"':''} aria-pressed="${on}" data-a="closer" data-v="${t}${i}">${on?'✓ ':''}${E(p)}</button>`};
+const flipBox=(i,p)=>{const on=ui.d.c===i;return`<button class="fl" role="checkbox" aria-checked="${on}" data-a="closer" data-v="c${i}" aria-label="Flip 7 von ${E(p)}"><i>${on?'✓':''}</i>Flip 7</button>`};
+const picks=(m,t)=>m.players.map((p,i)=>t==='x'&&i===ui.d.c&&m.g.kind!=='platz'?'':pick(t,i,p)).join('')+(t==='c'&&m.g.kind==='cabo'?pick('c',-1,'Niemand'):'');
 // Flip 7 voll fies: Rohwerte aus dem Formular und Vorschau je Person
 const fies=k=>k==='fies'||k==='mega';
 const rawF=d=>({r:d.a.map(x=>int(x)??0),b:d.b.map(x=>Math.abs(int(x)??0)),c:d.c,h:d.h??null,x:d.x??null});
-function preview(){const m=all('matches')[ui.m];if(ui.v!=='match'||!m||!fies(m.g.kind))return;
+const line=m=>{const c=ui.d,n=m.players.length,ok=c.c!=null&&(n<3||c.h!=null)&&(n<4||c.x!=null);return ok?score('platz',{...rawF(ui.d)}).map((v,i)=>`${m.players[i]} ${v}`).join(', '):''};
+function preview(){const m=norm(all('matches')[ui.m]);if(ui.v!=='match'||!m)return;
+  if(m.g.kind==='platz'){const e=$('#pz');if(e)e.textContent=line(m);return}
+  if(!fies(m.g.kind)&&m.g.kind!=='flip')return;
+  document.querySelectorAll('.fl').forEach(e=>{const on=e.dataset.v==='c'+ui.d.c;e.setAttribute('aria-checked',on);e.firstChild.textContent=on?'✓':''});
   score(m.g.kind,rawF(ui.d)).forEach((v,i)=>{const e=$('#pv'+i);if(e)e.textContent=`zählt ${v}`});const w=$('#xw');if(w)w.hidden=ui.d.c==null}
 
 // ---------- Spielführermodus ----------
@@ -285,7 +303,8 @@ const sig=()=>{const m=all('matches')[ui.m];return m?role(m)+leader(m):''};let s
 const games=()=>{const o=all('games'),b=BASE.map(g=>o[g.id]?{...g,...o[g.id],id:g.id}:g);
   return[...b,...Object.keys(o).filter(i=>!BASE.some(g=>g.id===i)).map(i=>({...o[i],id:i})).sort((a,b)=>(a.ts||0)-(b.ts||0))].filter(g=>!g.hidden||g.of)};
 const game=id=>games().find(g=>g.id===id);
-const matches=()=>Object.entries(all('matches')).map(([id,m])=>({...m,id})).filter(m=>Array.isArray(m.players)&&Array.isArray(m.rounds)&&m.g).sort((a,b)=>b.ts-a.ts);
+const norm=m=>m&&m.g&&!m.g.kind&&m.g.name==='Flip 7'?{...m,g:{...m.g,kind:'flip'}}:m;
+const matches=()=>Object.entries(all('matches')).map(([id,m])=>({...norm(m),id})).filter(m=>Array.isArray(m.players)&&Array.isArray(m.rounds)&&m.g).sort((a,b)=>b.ts-a.ts);
 const wizR=n=>Math.floor(60/Math.max(3,Math.min(6,n)));
 const goal=g=>g.end==='points'?`Ende ${g.over?'über':'ab'} ${g.limit} Punkten`:g.end==='rounds'?(g.limit?`${g.limit} Runden`:'Rundenzahl je nach Spielerzahl'):'Ende bestimmt ihr';
 const winT=g=>g.win==='low'?'wenigste gewinnen':'meiste gewinnen';
@@ -304,6 +323,9 @@ function score(kind,raw){
     const mega=kind==='mega',p=raw.r.map((v,i)=>{const s=(raw.h===i?Math.floor(v/2):v)-raw.b[i];return mega?s:Math.max(0,s)});
     if(raw.c!=null){if(mega&&raw.x!=null&&raw.x!==raw.c)p[raw.x]-=15;else p[raw.c]+=15}
     return p}
+  if(kind==='flip')return raw.r.map((v,i)=>v+(raw.c===i?15:0));
+  if(kind==='platz'){const n=raw.r.length,top=Math.min(3,n-1);
+    return raw.r.map((_,i)=>i===raw.c?top:n>2&&i===raw.h?top-1:n>3&&i!==raw.x?1:0)}
   if(kind==='cabo'){
     if(raw.h!=null)return raw.r.map((_,i)=>i===raw.h?0:50);
     const lo=Math.min(...raw.r),won=raw.c>=0&&raw.r[raw.c]===lo;
@@ -352,7 +374,7 @@ setup(){
   <div class="panel"><h3>Regeln</h3><p class="rules">${E(g.rules||'Noch keine Regeln eingetragen.')}</p><button class="alt" data-a="editgame" data-v="${E(g.id)}">Spiel und Regeln bearbeiten</button></div>`},
 match(){
   const m=matches().find(x=>x.id===ui.m);if(!m)return views.home();
-  const g=m.g,{s,back:half}=totals(m),b=best(m),fin=over(m),n=m.rounds.length,d=ui.d,ed=d.edit!=null,wiz=g.kind==='wizard',fi=fies(g.kind),pv=fi?score(g.kind,rawF(d)):[];
+  const g=m.g,{s,back:half}=totals(m),b=best(m),fin=over(m),n=m.rounds.length,d=ui.d,ed=d.edit!=null,wiz=g.kind==='wizard',fi=fies(g.kind),fl=g.kind==='flip',pl=g.kind==='platz',pv=fi||fl?score(g.kind,rawF(d)):[];
   const ord=m.players.map((p,i)=>i).sort((x,y)=>(g.win==='low'?1:-1)*(s[x]-s[y]));
   const mx=g.end==='points'?g.limit:Math.max(1,...s),w=winners(m);
   const rnd=ed?d.edit+1:n+1,me=m.players.indexOf(LS.get('pz-me:'+T,'')),seq=m.players.map((_,i)=>i).sort((x,y)=>(y===me)-(x===me));
@@ -361,12 +383,14 @@ match(){
   const ro=role(m),boss=ro==='all'||ro==='lead',ln=leader(m);
   const info=ro==='lead'?`<div class="panel" id="ld">${leadPanel(m)}</div>`:m.lead?`<div class="panel"><p><b>${ro==='write'?'Du darfst Punkte eintragen.':'Du schaust gerade nur zu.'}</b> ${ln?E(ln)+' ist Spielführer':'Es gibt einen Spielführer'}${ro==='write'?' und kann Runden korrigieren.':me<0?'. Tippe zuerst deinen Namen an, dann kannst du freigeschaltet werden.':' und kann dich freischalten.'}</p>
   <details id="dc" ${ui.dc?'open':''}><summary>Spielführung übernehmen</summary><div class="row"><input class="grow" id="lc" data-f="code" inputmode="numeric" maxlength="5" value="${E(ui.code||'')}" placeholder="Code" aria-label="Code der Spielführung" autocomplete="off"><button class="alt" data-a="takeover">Übernehmen</button></div>${ui.ce?`<p class="bad note" role="alert">${E(ui.ce)}</p>`:''}</details>${me>=0?`<button class="link" data-a="unme">Ich bin nicht ${E(m.players[me])}</button>`:''}</div>`:'';
-  const form=!fin||ed?`<div class="panel" id="form"><fieldset ${ro==='view'?'disabled':''}><h3>${ed?`Runde ${rnd} ändern`:`Runde ${rnd}`}</h3>${ed?'':'<p class="soft">Alle in der App sehen die Eingaben sofort. Wenn alles stimmt, trägt eine Person die Runde ein. Leere Felder zählen als 0.</p>'}${g.kind==='cabo'?'<p class="soft">Trage die Summe der Karten ein. Strafpunkte und die 0 rechnet die App aus.</p>':''}${fi?'<p class="soft">Zahlen: Summe deiner Zahlenkarten, 0 wenn du raus bist. Minus: Summe deiner Minuskarten, leer wenn keine.</p><div class="ent w soft"><span></span><span style="text-align:center">Zahlen</span><span style="text-align:center">Minus</span></div>':''}${wiz?`<p class="soft">${rnd} ${rnd===1?'Karte':'Karten'} pro Person</p><div class="ent w soft"><span></span><span style="text-align:center">Ansage</span><span style="text-align:center">Stiche</span></div>`:''}
-  ${seq.map(i=>[m.players[i],i]).map(([p,i])=>fi?`<div class="ent w ${i===me?'me':''}"><span><b>${E(p)}</b><small id="pv${i}" style="display:block">zählt ${pv[i]}</small></span><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" aria-label="Zahlenkarten ${E(p)}" autocomplete="off"><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.b[i])}" placeholder="–" aria-label="Minuskarten ${E(p)}" autocomplete="off"></div>`:wiz?`<div class="ent w ${i===me?'me':''}"><b>${E(p)}</b><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" value="${E(d.b[i])}" aria-label="Ansage ${E(p)}" autocomplete="off"><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" value="${E(d.a[i])}" aria-label="Stiche ${E(p)}" autocomplete="off"></div>`:
-  `<div class="ent ${i===me?'me':''}"><b>${E(p)}</b>${g.kind==='cabo'?'<span></span>':`<button class="pm" data-a="neg" data-v="${i}" aria-label="Vorzeichen für ${E(p)} wechseln">±</button>`}<input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" placeholder="0" aria-label="Punkte ${E(p)}" autocomplete="off"></div>`).join('')}
+  const form=!fin||ed?`<div class="panel" id="form"><fieldset ${ro==='view'?'disabled':''}><h3>${ed?`Runde ${rnd} ändern`:`Runde ${rnd}`}</h3>${ed?'':`<p class="soft">Alle in der App sehen die Eingaben sofort. Wenn alles stimmt, trägt eine Person die Runde ein.${g.kind==='platz'?'':' Leere Felder zählen als 0.'}</p>`}${g.kind==='cabo'?'<p class="soft">Trage die Summe der Karten ein. Strafpunkte und die 0 rechnet die App aus.</p>':''}${fi?'<p class="soft">Zahlen: Summe deiner Zahlenkarten, 0 wenn du raus bist. Minus: Summe deiner Minuskarten, leer wenn keine.</p><div class="ent w soft"><span></span><span style="text-align:center">Zahlen</span><span style="text-align:center">Minus</span></div>':''}${wiz?`<p class="soft">${rnd} ${rnd===1?'Karte':'Karten'} pro Person</p><div class="ent w soft"><span></span><span style="text-align:center">Ansage</span><span style="text-align:center">Stiche</span></div>`:''}
+  ${(pl?[]:seq).map(i=>[m.players[i],i]).map(([p,i])=>fi?`<div class="ent w ${i===me?'me':''}"><span><b>${E(p)}</b><small id="pv${i}" style="display:block">zählt ${pv[i]}</small>${flipBox(i,p)}</span><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" aria-label="Zahlenkarten ${E(p)}" autocomplete="off"><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.b[i])}" placeholder="–" aria-label="Minuskarten ${E(p)}" autocomplete="off"></div>`:wiz?`<div class="ent w ${i===me?'me':''}"><b>${E(p)}</b><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" value="${E(d.b[i])}" aria-label="Ansage ${E(p)}" autocomplete="off"><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" value="${E(d.a[i])}" aria-label="Stiche ${E(p)}" autocomplete="off"></div>`:
+  fl?`<div class="ent f ${i===me?'me':''}"><span><b>${E(p)}</b><small id="pv${i}" style="display:block">zählt ${pv[i]}</small></span>${flipBox(i,p)}<input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" placeholder="0" aria-label="Punkte ${E(p)}" autocomplete="off"></div>`:`<div class="ent ${i===me?'me':''}"><b>${E(p)}</b>${g.kind==='cabo'?'<span></span>':`<button class="pm" data-a="neg" data-v="${i}" aria-label="Vorzeichen für ${E(p)} wechseln">±</button>`}<input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" placeholder="0" aria-label="Punkte ${E(p)}" autocomplete="off"></div>`).join('')}
   ${g.kind==='skyjo'?`<p style="margin-top:14px"><b>Wer hat die Runde beendet?</b></p><div class="wrap" id="clc">${picks(m,'c')}</div>`:''}
   ${g.kind==='cabo'?`<p style="margin-top:14px"><b>Wer hat Cabo gesagt?</b></p><div class="wrap" id="clc">${picks(m,'c')}</div><p style="margin-top:14px"><b>Hat jemand zwei 12er und beide 13er?</b> <small>Selten, nur dann antippen</small></p><div class="wrap" id="clh">${picks(m,'h')}</div>`:''}
-  ${fi?`<p style="margin-top:14px"><b>Wer hat die Karte ÷2?</b> <small>Antippen, falls im Spiel</small></p><div class="wrap" id="clh">${picks(m,'h')}</div><p style="margin-top:14px"><b>Wer hat einen Flip 7 geschafft?</b> <small>Antippen, falls jemand</small></p><div class="wrap" id="clc">${picks(m,'c')}</div>${g.kind==='mega'?`<div id="xw" ${d.c==null?'hidden':''}><p style="margin-top:14px"><b>Stattdessen jemandem 15 abziehen?</b> <small>Ohne Auswahl gibt es 15 extra</small></p><div class="wrap" id="clx">${picks(m,'x')}</div></div>`:''}`:''}
+  ${fl?'<p class="soft">Punkte ohne die 15 Extrapunkte eintragen. Die zählt der Haken bei Flip 7 dazu.</p>':''}
+  ${pl?[['c','1. Platz',2],['h','2. Platz',3],['x','Letzter Platz',4]].filter(q=>m.players.length>=q[2]).map(([t,l])=>`<p style="margin-top:14px"><b>${l}</b></p><div class="wrap" id="cl${t}">${picks(m,t)}</div>`).join('')+`<p class="soft">${m.players.length<4?'Der letzte Platz ergibt sich von selbst.':'Alle anderen bekommen 1 Punkt.'}</p><p id="pz" class="note">${E(line(m))}</p>`:''}
+  ${fi?`<p style="margin-top:14px"><b>Wer hat die Karte ÷2?</b> <small>Antippen, falls im Spiel</small></p><div class="wrap" id="clh">${picks(m,'h')}</div>${g.kind==='mega'?`<div id="xw" ${d.c==null?'hidden':''}><p style="margin-top:14px"><b>Flip 7: Wem werden 15 Punkte abgezogen?</b> <small>Ohne Auswahl gibt es stattdessen 15 Punkte extra</small></p><div class="wrap" id="clx">${picks(m,'x')}</div></div>`:''}`:''}
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
   ${ro==='view'?'':`<button class="go" data-a="add">${ed?'Änderung speichern':'Runde eintragen'}</button>`}
   ${ed?'<div class="row"><button class="link" data-a="cancel">Abbrechen</button><button class="link bad" data-a="delr">Runde löschen</button></div>':''}</fieldset></div>`:'';
@@ -407,7 +431,7 @@ function render(){
 let tt,undo=null;
 function toast(t,u){clearTimeout(tt);undo=u;$('#toast').innerHTML=`<div class="toast"><span>${E(t)}</span><button id="undo">Rückgängig</button></div>`;tt=setTimeout(()=>$('#toast').innerHTML='',7000)}
 $('#toast').onclick=e=>{if(e.target.id==='undo'){$('#toast').innerHTML='';undo?.();render()}};
-const cur=()=>{const m=clone(all('matches')[ui.m]);return m};
+const cur=()=>clone(norm(all('matches')[ui.m]));
 // next=true: neue Rundenkennung, alte Entwürfe gelten nicht mehr
 function put(m,next,id=ui.m){m.rev=Math.max(m.rev||0,all('matches')[id]?.rev||0)+1;if(next)m.k=m.rev;note='';save('matches',id,m)}
 const fresh=m=>{ui.d={...blank(m.players.length),k:m.k||0};ui.err=''};
@@ -454,19 +478,24 @@ async start(){
 open(v){const m=all('matches')[v];nav({v:'match',m:v,d:{...blank(m.players.length),k:m.k||0}})},
 neg(v){const x=String(ui.d.a[v]).trim();ui.d.a[v]=/^[-−]/.test(x)?x.slice(1):'-'+x;render();const e=document.getElementById('a'+v);e.focus();e.setSelectionRange(9,9);share(+v)},
 closer(v){const t=v[0],i=+v.slice(1),d=ui.d,set=(t,x)=>{d[t]=x;if(d.edit==null)save('drafts',ui.m+'_'+t,{k:d.k||0,c:x})};
-  set(t,d[t]===i?null:i);if(t==='c'&&d.x!=null&&(d.c==null||d.c===d.x))set('x',null);ui.err='';render()},
+  set(t,d[t]===i?null:i);const pz=cur().g.kind==='platz';if(pz&&d[t]!=null)for(const o of'chx')if(o!==t&&d[o]===i)set(o,null);
+  if(!pz&&t==='c'&&d.x!=null&&(d.c==null||d.c===d.x))set('x',null);ui.err='';render()},
 add(){
   const m=cur(),d=ui.d,wiz=m.g.kind==='wizard',ed=d.edit!=null;ui.err='';
   const F=wiz?[...d.b,...d.a]:d.a,fi=fies(m.g.kind),bad=[...F,...fi?d.b:[]].some(x=>String(x).trim()&&int(x)===null);
   if(bad){ui.err='Bitte nur ganze Zahlen eintragen.';return render()}
   // Leere Felder zählen als 0. Nur ein ganz leeres Formular ist wohl ein Versehen (Doppeltipp)
-  if(!ed&&![...F,...d.b].some(x=>String(x).trim())&&(m.g.kind!=='cabo'||d.h==null)){ui.err='Es ist noch gar nichts eingetragen. Trage bei mindestens einer Person etwas ein, auch eine 0 reicht.';return render()}
+  if(m.g.kind==='platz'){const N=m.players.length,need=[d.c,...N>2?[d.h]:[],...N>3?[d.x]:[]];
+    if(need.some(x=>x==null)){ui.err=N>3?'Tippe den 1., den 2. und den letzten Platz an.':N>2?'Tippe den 1. und den 2. Platz an.':'Tippe den 1. Platz an.';return render()}
+    if(new Set(need).size<need.length){ui.err='Eine Person kann nur einen Platz haben.';return render()}}
+  else if(!ed&&![...F,...d.b].some(x=>String(x).trim())&&(m.g.kind!=='cabo'||d.h==null)){ui.err='Es ist noch gar nichts eingetragen. Trage bei mindestens einer Person etwas ein, auch eine 0 reicht.';return render()}
   const n=a=>a.map(x=>int(x)??0);let r;
   if(wiz){
     r={b:n(d.b),t:n(d.a)};const k=ed?d.edit+1:m.rounds.length+1,sum=r.t.reduce((a,b)=>a+b,0);
     if([...r.b,...r.t].some(x=>x<0)){ui.err='Ansagen und Stiche können nicht negativ sein.';return render()}
     if(sum!==k){ui.err=`Zusammen müssen es ${k} ${k===1?'Stich':'Stiche'} sein, eingetragen sind ${sum}.`;return render()}
   }else if(fi){r=rawF(d);if(r.r.some(x=>x<0)){ui.err='Bei Zahlen nur Werte ab 0 eintragen. Minuskarten gehören in das Feld Minus.';return render()}
+  }else if(m.g.kind==='platz'){r={r:m.players.map(()=>0),c:d.c,h:d.h??null,x:d.x??null}
   }else if(m.g.kind==='cabo'){r={r:n(d.a),c:d.c,h:d.h??null};
     if(r.r.some(x=>x<0)){ui.err='Kartensummen können nicht negativ sein.';return render()}
     if(d.c==null&&d.h==null){ui.err='Tippe an, wer Cabo gesagt hat, oder „Niemand“.';return render()}
