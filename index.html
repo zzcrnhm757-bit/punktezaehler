@@ -86,6 +86,8 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.65}fieldset:disa
 .glass{width:100%;max-width:560px;min-height:25vh;min-height:25dvh;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:18px 20px;color:#fff;border-radius:24px;border:1px solid #ffffff80;background:linear-gradient(160deg,#ffffff2e,#ffffff00 45%),#c4081e85;-webkit-backdrop-filter:blur(5px) brightness(.62) saturate(1.3);backdrop-filter:blur(5px) brightness(.62) saturate(1.3);text-shadow:0 1px 3px #0008;box-shadow:inset 0 1px 0 #ffffff99,0 18px 44px #0006}
 .glass h2{margin:0;font-size:30px}.glass p{margin:0;font-weight:700}.glass button{text-shadow:none;background:#fff;color:#9c0718}.glass :focus-visible{outline-color:#fff}
 .brief{position:fixed;left:16px;right:16px;top:50%;transform:translateY(-50%);width:auto;margin:auto;text-align:center;align-items:center;z-index:9;pointer-events:none}
+.st.off{opacity:.55}.st.off b::after{content:" (Pause)";font-size:14px}.sub{padding:8px 0 4px 14px;border-left:3px solid var(--line);margin-top:8px}
+.mid{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;margin-top:8px}
 </style></head><body><main id="app"></main><div id="toast" role="status"></div><div id="warn"></div>
 <script src="config.js"></script><script src="lib/firebase-app-compat.js"></script><script src="lib/firebase-database-compat.js"></script><script src="lib/qrcode.js"></script>
 <script>
@@ -230,7 +232,7 @@ async function connect(){
     if(!s.metadata.fromCache){clearTimeout(tm);if(sync!=='err')setSync('ok')}
     if(JSON.stringify(n)!==JSON.stringify(remote[t])){
       remote[t]=n;LS.set('pz-cache:'+T,remote);
-      if(t==='drafts'){const l=roster().join('|');if(ui.v!=='match'&&l!==lastR)later();lastR=l;live()}else if(t==='matches'&&moved()){note='';render()}else later()}
+      if(t==='drafts'){const l=roster().join('|');if(ui.v!=='match'&&l!==lastR)later();lastR=l;live()}else if(t==='matches'&&ui.v==='match'&&(moved()||sig()!==shown)){note='';render()}else later()}
     if(t==='matches'&&!s.metadata.fromCache&&!seen){seen=true;flush()}
   },()=>{clearTimeout(tm);setSync('err')});
   setInterval(()=>Object.keys(pend).length&&flush(),20000);addEventListener('online',flush)}
@@ -243,9 +245,11 @@ addEventListener('focusout',()=>setTimeout(()=>{if(stale&&!typing())render()},25
 // Pro Person ein Dokument drafts/<Partie>_<Index>, k = Kennung der Runde
 const timers={};
 const moved=()=>ui.v==='match'&&ui.d?.edit==null&&(all('matches')[ui.m]?.k||0)!==(ui.d?.k||0);
+const pad=m=>{for(const t of['a','b'])while(ui.d[t].length<m.players.length)ui.d[t].push('')};
 function pull(){
   const m=all('matches')[ui.m];if(ui.v!=='match'||!m||ui.d.edit!=null)return;
   if(moved()){ui.d={...blank(m.players.length),k:m.k||0};ui.err=''}
+  pad(m);
   const o=all('drafts'),k=ui.d.k||0,f=document.activeElement?.id;
   m.players.forEach((_,i)=>{const x=o[ui.m+'_'+i];if(!x||x.k!==k||timers[ui.m+'_'+i])return;
     if(f!=='a'+i)ui.d.a[i]=String(x.a??'');if(f!=='b'+i)ui.d.b[i]=String(x.b??'')});
@@ -261,16 +265,16 @@ function share(i){if(ui.d.edit!=null||!may('add'))return;
   clearTimeout(timers[id]);timers[id]=setTimeout(go,350)}
 const pick=(t,i,p)=>{const on=ui.d[t]===i;return`<button class="${on?'':'chip'}" ${on?'style="background:var(--act);color:var(--actink)"':''} aria-pressed="${on}" data-a="closer" data-v="${t}${i}">${on?'✓ ':''}${E(p)}</button>`};
 const flipBox=(i,p)=>{const on=ui.d.c===i;return`<button class="fl" role="checkbox" aria-checked="${on}" data-a="closer" data-v="c${i}" aria-label="Flip 7 von ${E(p)}"><i>${on?'✓':''}</i>Flip 7</button>`};
-const picks=(m,t)=>m.players.map((p,i)=>t==='x'&&i===ui.d.c&&m.g.kind!=='platz'?'':pick(t,i,p)).join('')+(t==='c'&&m.g.kind==='cabo'?pick('c',-1,'Niemand'):'');
+const picks=(m,t)=>part(m,ui.d.edit).map(i=>[m.players[i],i]).map(([p,i])=>t==='x'&&i===ui.d.c&&m.g.kind!=='platz'?'':pick(t,i,p)).join('')+(t==='c'&&m.g.kind==='cabo'?pick('c',-1,'Niemand'):'');
 // Flip 7 voll fies: Rohwerte aus dem Formular und Vorschau je Person
 const fies=k=>k==='fies'||k==='mega';
 const rawF=d=>({r:d.a.map(x=>int(x)??0),b:d.b.map(x=>Math.abs(int(x)??0)),c:d.c,h:d.h??null,x:d.x??null});
-const line=m=>{const c=ui.d,n=m.players.length,ok=c.c!=null&&(n<3||c.h!=null)&&(n<4||c.x!=null);return ok?score('platz',{...rawF(ui.d)}).map((v,i)=>`${m.players[i]} ${v}`).join(', '):''};
+const line=m=>{const c=ui.d,ids=part(m,c.edit),n=ids.length,ok=c.c!=null&&(n<3||c.h!=null)&&(n<4||c.x!=null);return ok?(q=>ids.map(i=>`${m.players[i]} ${q[i]}`))(scoreP('platz',rawF(c),ids)).join(', '):''};
 function preview(){const m=norm(all('matches')[ui.m]);if(ui.v!=='match'||!m)return;
   if(m.g.kind==='platz'){const e=$('#pz');if(e)e.textContent=line(m);return}
   if(!fies(m.g.kind)&&m.g.kind!=='flip')return;
   document.querySelectorAll('.fl').forEach(e=>{const on=e.dataset.v==='c'+ui.d.c;e.setAttribute('aria-checked',on);e.firstChild.textContent=on?'✓':''});
-  score(m.g.kind,rawF(ui.d)).forEach((v,i)=>{const e=$('#pv'+i);if(e)e.textContent=`zählt ${v}`});const w=$('#xw');if(w)w.hidden=ui.d.c==null}
+  scoreP(m.g.kind,rawF(ui.d),part(m,ui.d.edit)).forEach((v,i)=>{const e=$('#pv'+i);if(e)e.textContent=`zählt ${v}`});const w=$('#xw');if(w)w.hidden=ui.d.c==null}
 
 // ---------- Spielführermodus ----------
 // m.lead = Gerät der Spielführung. Je Gerät zwei Dokumente in drafts:
@@ -281,7 +285,7 @@ const myName=()=>LS.get('pz-me:'+T,'')||'';
 const role=(m,id=ui.m)=>!m.lead?'all':m.lead===DEV?'lead':all('drafts')[id+'_o_'+DEV]?.ok?'write':'view';
 const people=id=>{const p=id+'_d_',o=all('drafts');return Object.keys(o).filter(k=>k.startsWith(p)).map(k=>({dev:k.slice(p.length),n:String(o[k].n||''),ok:!!o[id+'_o_'+k.slice(p.length)]?.ok})).sort((a,b)=>a.n.localeCompare(b.n))};
 const leader=m=>people(ui.m).find(p=>p.dev===m.lead)?.n||'';
-const NEED={add:'write',closer:'write',neg:'write',edit:'lead',delr:'lead',finish:'lead',goon:'lead',again:'lead',delm:'lead',rename:'lead',allow:'lead',leadoff:'lead'};
+const NEED={add:'write',closer:'write',neg:'write',edit:'lead',delr:'lead',finish:'lead',goon:'lead',again:'lead',delm:'lead',rename:'lead',allow:'lead',leadoff:'lead',addmid:'lead',pause:'lead',resume:'lead',resumeok:'lead'};
 const may=a=>{const m=ui.v==='match'&&all('matches')[ui.m];if(!m||!NEED[a])return true;const x=role(m);return x==='all'||x==='lead'||x==='write'&&NEED[a]==='write'};
 const sent=new Set();
 // Namensliste der Gruppe: drafts/p_<Gerät> = {n: Name}, ein Name je Handy
@@ -301,7 +305,7 @@ function leadPanel(m){const o=people(ui.m).filter(p=>p.dev!==DEV),c=LS.get('pz-c
   return`<h3>Du bist Spielführer</h3><p class="soft">Nur du kannst Runden korrigieren, Namen ändern und das Spiel beenden. Lege fest, wer Punkte eintragen darf.</p>
   ${o.length?o.map(p=>`<div class="perm"><b>${E(p.n)}</b><div class="seg two" role="group" aria-label="Rechte für ${E(p.n)}"><button data-a="allow" data-v="0${E(p.dev)}" aria-pressed="${!p.ok}">Nur gucken</button><button data-a="allow" data-v="1${E(p.dev)}" aria-pressed="${p.ok}">Eintragen</button></div></div>`).join(''):'<p><b>Noch hat sich niemand angemeldet.</b> Die anderen öffnen die Partie und tippen ihren Namen an, dann erscheinen sie hier.</p>'}
   ${c?`<details><summary>Code für ein anderes Handy zeigen</summary><p>Mit <b>${E(c)}</b> übernimmt ein anderes Handy die Spielführung. Zeig ihn nur Leuten, denen du vertraust.</p></details>`:''}<button class="link" data-a="leadoff">Spielführermodus ausschalten</button>`}
-const sig=()=>{const m=all('matches')[ui.m];return m?role(m)+leader(m):''};let shown='';
+const sig=()=>{const m=all('matches')[ui.m];return m?[role(m),leader(m),...m.players,'|',...(m.off||[])].join():''};let shown='';
 
 // ---------- Schummel-Alarm ----------
 // Kurzwerte statt Klarnamen, weil dieser Code öffentlich ist. Der angezeigte Name kommt aus der Partie.
@@ -310,7 +314,7 @@ const fnv=t=>{let h=2166136261;for(const c of t)h=Math.imul(h^c.charCodeAt(0),16
 const watched=n=>String(n).toLowerCase().split(/[^a-zäöüß]+/).some(w=>w&&WATCH.includes(fnv(w)));
 function alarm(){
   const m=ui.v==='match'&&all('matches')[ui.m];
-  if(!m||!m.g.cheat||m.rounds.length||$('#warn').firstChild||watched(myName())||LS.get('pz-nowarn:'+T,false)||LS.get('pz-warned:'+ui.m,false))return;
+  if(!m||!m.g.cheat||m.rounds.length&&!(m.adj||[]).some(a=>a.j&&a.k===m.rounds.length&&watched(m.players[a.i]))||$('#warn').firstChild||watched(myName())||LS.get('pz-nowarn:'+T,false)||LS.get('pz-warned:'+ui.m,false))return;
   const who=m.players.filter(watched);if(!who.length)return;
   const id=ui.m,k=m.g.kind;
   $('#warn').innerHTML=`<div class="veil"><div class="glass" role="alertdialog" aria-modal="true" aria-labelledby="wt"><h2 id="wt">Schummel-Alarm!</h2><p>${E(list(who))} spielt mit${k==='flip'||fies(k)?` und zeigt gern auf andere. Entscheidet selbst, wer ${k==='flip'?'fiese Karten':'Minuskarten'} bekommt.`:`. Passt bei ${E(m.g.name)} gut auf.`}</p><div class="row"><label class="chk grow"><input type="checkbox" id="nowarn">Nicht mehr zeigen</label><button id="wok">Verstanden</button></div></div></div>`;
@@ -329,13 +333,21 @@ const matches=()=>Object.entries(all('matches')).map(([id,m])=>({...norm(m),id})
 const wizR=n=>Math.floor(60/Math.max(3,Math.min(6,n)));
 const goal=g=>g.end==='points'?`Ende ${g.over?'über':'ab'} ${g.limit} Punkten`:g.end==='rounds'?(g.limit?`${g.limit} Runden`:'Rundenzahl je nach Spielerzahl'):'Ende bestimmt ihr';
 const winT=g=>g.win==='low'?'wenigste gewinnen':'meiste gewinnen';
+// Mitspieler kommen und gehen: m.off = pausierte Plätze, r.o = wer in einer Runde pausiert hat (p ist dort 0),
+// m.adj = [{k,i,v,j}] = v Punkte für Platz i vor Runde k, j = neu dazugekommen. Plätze werden nie gelöscht.
+const part=(m,k)=>{const r=k==null?null:m.rounds[k],off=(r?r.o:m.off)||[];return m.players.map((_,i)=>i).filter(i=>!off.includes(i)&&(!r||i<r.p.length))};
+const here=m=>part(m).map(i=>m.players[i]);
+const scoreP=(kind,raw,ids)=>{const c={};
+  for(const q of['r','b','t'])if(raw[q])c[q]=ids.map(i=>raw[q][i]??0);
+  for(const q of'chx')c[q]=raw[q]==null?null:raw[q]<0?raw[q]:ids.includes(raw[q])?ids.indexOf(raw[q]):null;
+  const p=score(kind,c),out=(raw.r||raw.t).map(()=>0);ids.forEach((i,j)=>out[i]=p[j]);return out};
 // Cabo: Wer genau auf dem Limit landet, fällt einmal auf die Hälfte zurück. back = Runden, in denen das passiert ist
-const totals=m=>{const back=new Set(),s=m.players.map((_,i)=>{let t=0,used=false;m.rounds.forEach((r,k)=>{t+=r.p[i]||0;if(m.g.kind==='cabo'&&t===m.g.limit&&!used){t=Math.floor(t/2);used=true;back.add(k+'_'+i)}});return t});return{s,back}};
-const sums=m=>totals(m).s;
-const reached=m=>{const g=m.g;if(!m.rounds.length)return false;return g.end==='points'?sums(m).some(s=>g.over?s>g.limit:s>=g.limit):g.end==='rounds'?m.rounds.length>=g.limit:false};
+const totals=m=>{const back=new Set(),s=m.players.map((_,i)=>{const plus=(k,end)=>(m.adj||[]).reduce((q,a)=>q+(a.i===i&&(end?a.k>=k:a.k===k)?a.v:0),0);let t=0,used=false;m.rounds.forEach((r,k)=>{t+=plus(k)+r.p[i]||0;if(m.g.kind==='cabo'&&t===m.g.limit&&!used){t=Math.floor(t/2);used=true;back.add(k+'_'+i)}});return t+plus(m.rounds.length,true)});return{s,back}};
+const sums=m=>totals(m).s,actS=m=>{const s=sums(m);return part(m).map(i=>s[i])};
+const reached=m=>{const g=m.g;if(!m.rounds.length)return false;return g.end==='points'?actS(m).some(s=>g.over?s>g.limit:s>=g.limit):g.end==='rounds'?m.rounds.length>=g.limit:false};
 const over=m=>m.end==='done'||(m.end!=='more'&&reached(m));
-const best=m=>{const s=sums(m);return m.g.win==='low'?Math.min(...s):Math.max(...s)};
-const winners=m=>{const s=sums(m),b=best(m);return m.players.filter((_,i)=>s[i]===b)};
+const best=m=>{const s=actS(m);return m.g.win==='low'?Math.min(...s):Math.max(...s)};
+const winners=m=>{const s=sums(m),b=best(m);return part(m).filter(i=>s[i]===b).map(i=>m.players[i])};
 const names=()=>uniq([myName(),...roster(),...matches().flatMap(m=>m.players)]).slice(0,24);
 // Rohwerte einer Runde -> Punkte
 function score(kind,raw){
@@ -395,34 +407,41 @@ setup(){
   <div class="panel"><h3>Regeln</h3><p class="rules">${E(g.rules||'Noch keine Regeln eingetragen.')}</p><button class="alt" data-a="editgame" data-v="${E(g.id)}">Spiel und Regeln bearbeiten</button></div>`},
 match(){
   const m=matches().find(x=>x.id===ui.m);if(!m)return views.home();
-  const g=m.g,{s,back:half}=totals(m),b=best(m),fin=over(m),n=m.rounds.length,d=ui.d,ed=d.edit!=null,wiz=g.kind==='wizard',fi=fies(g.kind),fl=g.kind==='flip',pl=g.kind==='platz',pv=fi||fl?score(g.kind,rawF(d)):[];
-  const ord=m.players.map((p,i)=>i).sort((x,y)=>(g.win==='low'?1:-1)*(s[x]-s[y]));
+  const g=m.g,{s,back:half}=totals(m),b=best(m),fin=over(m),n=m.rounds.length,d=ui.d,ed=d.edit!=null,wiz=g.kind==='wizard',fi=fies(g.kind),fl=g.kind==='flip',pl=g.kind==='platz',ids=part(m,d.edit),on=part(m),pv=fi||fl?scoreP(g.kind,rawF(d),ids):[];
+  const ord=m.players.map((p,i)=>i).sort((x,y)=>on.includes(y)-on.includes(x)||(g.win==='low'?1:-1)*(s[x]-s[y]));
   const mx=g.end==='points'?g.limit:Math.max(1,...s),w=winners(m);
-  const rnd=ed?d.edit+1:n+1,me=m.players.indexOf(LS.get('pz-me:'+T,'')),seq=m.players.map((_,i)=>i).sort((x,y)=>(y===me)-(x===me));
+  const rnd=ed?d.edit+1:n+1,me=m.players.indexOf(LS.get('pz-me:'+T,'')),seq=[...ids].sort((x,y)=>(y===me)-(x===me));
   const who=me<0&&!fin&&!(LS.get('pz-watch:'+T,'')===ui.m)?`<div class="panel"><h3>Wer bist du?</h3><div class="wrap" style="margin-top:10px">${m.players.map((p,i)=>`<button class="chip" data-a="iam" data-v="${i}">${E(p)}</button>`).join('')}<button class="link" data-a="watch">Keiner davon</button></div>
-  ${!n?`<div class="row" style="margin-top:10px"><input class="grow" id="np" data-f="np" maxlength="20" value="${E(ui.np??(myName()||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="join">Mitspielen</button></div>`:''}${ui.je?`<p class="bad note" role="alert">${E(ui.je)}</p>`:''}</div>`:'';
+  ${!n?`<div class="row" style="margin-top:10px"><input class="grow" id="np" data-f="np" maxlength="20" value="${E(ui.np??(myName()||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="join">Mitspielen</button></div>`:'<p class="soft">Du bist neu? Dann lass dich unter „Mitspieler ändern“ hinzufügen.</p>'}${ui.je?`<p class="bad note" role="alert">${E(ui.je)}</p>`:''}</div>`:'';
   const ro=role(m),boss=ro==='all'||ro==='lead',ln=leader(m);
   const info=ro==='lead'?`<div class="panel" id="ld">${leadPanel(m)}</div>`:m.lead?`<div class="panel"><p><b>${ro==='write'?'Du darfst Punkte eintragen.':'Du schaust gerade nur zu.'}</b> ${ln?E(ln)+' ist Spielführer':'Es gibt einen Spielführer'}${ro==='write'?' und kann Runden korrigieren.':me<0?'. Tippe zuerst deinen Namen an, dann kannst du freigeschaltet werden.':' und kann dich freischalten.'}</p>
   <details id="dc" ${ui.dc?'open':''}><summary>Spielführung übernehmen</summary><div class="row"><input class="grow" id="lc" data-f="code" inputmode="numeric" maxlength="5" value="${E(ui.code||'')}" placeholder="Code" aria-label="Code der Spielführung" autocomplete="off"><button class="alt" data-a="takeover">Übernehmen</button></div>${ui.ce?`<p class="bad note" role="alert">${E(ui.ce)}</p>`:''}</details>${me>=0?`<button class="link" data-a="unme">Ich bin nicht ${E(m.players[me])}</button>`:''}</div>`:'';
   const form=!fin||ed?`<div class="panel" id="form"><fieldset ${ro==='view'?'disabled':''}><h3>${ed?`Runde ${rnd} ändern`:`Runde ${rnd}`}</h3>${ed?'':`<p class="soft">Alle in der App sehen die Eingaben sofort. Wenn alles stimmt, trägt eine Person die Runde ein.${g.kind==='platz'?'':' Leere Felder zählen als 0.'}</p>`}${g.kind==='cabo'?'<p class="soft">Trage die Summe der Karten ein. Strafpunkte und die 0 rechnet die App aus.</p>':''}${fi?'<p class="soft">Zahlen: Summe deiner Zahlenkarten, 0 wenn du raus bist. Minus: Summe deiner Minuskarten, leer wenn keine.</p><div class="ent w soft"><span></span><span style="text-align:center">Zahlen</span><span style="text-align:center">Minus</span></div>':''}${wiz?`<p class="soft">${rnd} ${rnd===1?'Karte':'Karten'} pro Person</p><div class="ent w soft"><span></span><span style="text-align:center">Ansage</span><span style="text-align:center">Stiche</span></div>`:''}
-  ${(pl?[]:seq).map(i=>[m.players[i],i]).map(([p,i])=>fi?`<div class="ent w ${i===me?'me':''}"><span><b>${E(p)}</b><small id="pv${i}" style="display:block">zählt ${pv[i]}</small>${flipBox(i,p)}</span><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" aria-label="Zahlenkarten ${E(p)}" autocomplete="off"><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.b[i])}" placeholder="–" aria-label="Minuskarten ${E(p)}" autocomplete="off"></div>`:wiz?`<div class="ent w ${i===me?'me':''}"><b>${E(p)}</b><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" value="${E(d.b[i])}" aria-label="Ansage ${E(p)}" autocomplete="off"><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" value="${E(d.a[i])}" aria-label="Stiche ${E(p)}" autocomplete="off"></div>`:
+  ${!ed&&me>=0&&!on.includes(me)?'<p class="note">Du machst gerade Pause und zählst nicht mit.</p>':''}${(pl?[]:seq).map(i=>[m.players[i],i]).map(([p,i])=>fi?`<div class="ent w ${i===me?'me':''}"><span><b>${E(p)}</b><small id="pv${i}" style="display:block">zählt ${pv[i]}</small>${flipBox(i,p)}</span><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" aria-label="Zahlenkarten ${E(p)}" autocomplete="off"><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.b[i])}" placeholder="–" aria-label="Minuskarten ${E(p)}" autocomplete="off"></div>`:wiz?`<div class="ent w ${i===me?'me':''}"><b>${E(p)}</b><input id="b${i}" data-f="d.b.${i}" inputmode="numeric" value="${E(d.b[i])}" aria-label="Ansage ${E(p)}" autocomplete="off"><input id="a${i}" data-f="d.a.${i}" inputmode="numeric" value="${E(d.a[i])}" aria-label="Stiche ${E(p)}" autocomplete="off"></div>`:
   fl?`<div class="ent f ${i===me?'me':''}"><span><b>${E(p)}</b><small id="pv${i}" style="display:block">zählt ${pv[i]}</small></span>${flipBox(i,p)}<input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" placeholder="0" aria-label="Punkte ${E(p)}" autocomplete="off"></div>`:`<div class="ent ${i===me?'me':''}"><b>${E(p)}</b>${g.kind==='cabo'?'<span></span>':`<button class="pm" data-a="neg" data-v="${i}" aria-label="Vorzeichen für ${E(p)} wechseln">±</button>`}<input id="a${i}" data-f="d.a.${i}" inputmode="numeric" enterkeyhint="next" value="${E(d.a[i])}" placeholder="0" aria-label="Punkte ${E(p)}" autocomplete="off"></div>`).join('')}
   ${g.kind==='skyjo'?`<p style="margin-top:14px"><b>Wer hat die Runde beendet?</b></p><div class="wrap" id="clc">${picks(m,'c')}</div>`:''}
   ${g.kind==='cabo'?`<p style="margin-top:14px"><b>Wer hat Cabo gesagt?</b></p><div class="wrap" id="clc">${picks(m,'c')}</div><p style="margin-top:14px"><b>Hat jemand zwei 12er und beide 13er?</b> <small>Selten, nur dann antippen</small></p><div class="wrap" id="clh">${picks(m,'h')}</div>`:''}
   ${fl?'<p class="soft">Punkte ohne die 15 Extrapunkte eintragen. Die zählt der Haken bei Flip 7 dazu.</p>':''}
-  ${pl?[['c','1. Platz',2],['h','2. Platz',3],['x','Letzter Platz',4]].filter(q=>m.players.length>=q[2]).map(([t,l])=>`<p style="margin-top:14px"><b>${l}</b></p><div class="wrap" id="cl${t}">${picks(m,t)}</div>`).join('')+`<p class="soft">${m.players.length<4?'Der letzte Platz ergibt sich von selbst.':'Alle anderen bekommen 1 Punkt.'}</p><p id="pz" class="note">${E(line(m))}</p>`:''}
+  ${pl?[['c','1. Platz',2],['h','2. Platz',3],['x','Letzter Platz',4]].filter(q=>ids.length>=q[2]).map(([t,l])=>`<p style="margin-top:14px"><b>${l}</b></p><div class="wrap" id="cl${t}">${picks(m,t)}</div>`).join('')+`<p class="soft">${ids.length<4?'Der letzte Platz ergibt sich von selbst.':'Alle anderen bekommen 1 Punkt.'}</p><p id="pz" class="note">${E(line(m))}</p>`:''}
   ${fi?`<p style="margin-top:14px"><b>Wer hat die Karte ÷2?</b> <small>Antippen, falls im Spiel</small></p><div class="wrap" id="clh">${picks(m,'h')}</div>${g.kind==='mega'?`<div id="xw" ${d.c==null?'hidden':''}><p style="margin-top:14px"><b>Flip 7: Wem werden 15 Punkte abgezogen?</b> <small>Ohne Auswahl gibt es stattdessen 15 Punkte extra</small></p><div class="wrap" id="clx">${picks(m,'x')}</div></div>`:''}`:''}
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
   ${ro==='view'?'':`<button class="go" data-a="add">${ed?'Änderung speichern':'Runde eintragen'}</button>`}
   ${ed?'<div class="row"><button class="link" data-a="cancel">Abbrechen</button><button class="link bad" data-a="delr">Runde löschen</button></div>':''}</fieldset></div>`:'';
+  const last=(g.win==='low'?Math.max:Math.min)(...on.map(i=>s[i]));
+  const crew=boss?`<details id="dn" ${ui.dn?'open':''}><summary>${fin?'Namen ändern':'Mitspieler ändern'}</summary>
+  ${m.players.map((p,i)=>`<div class="row" style="margin-top:8px"><input class="grow" id="n${i}" data-f="nm.${i}" maxlength="20" value="${E(ui.nm?.[i]??p)}" aria-label="Name von Person ${i+1}" autocomplete="off">${fin?'':on.includes(i)?`<button class="chip" data-a="pause" data-v="${i}" aria-label="${E(p)} pausieren">Pause</button>`:`<button class="chip" data-a="resume" data-v="${i}" aria-label="${E(p)} ist wieder dabei">Wieder da</button>`}</div>${!fin&&ui.rs===i&&!on.includes(i)?`<div class="sub"><label for="rp">Punkte beim Wiedereinstieg</label><div class="row"><input class="grow" id="rp" data-f="rp" inputmode="numeric" value="${E(ui.rp)}"><button class="alt" data-a="resumeok" data-v="${i}">Weiter</button></div><p class="soft">Vorgeschlagen ist der alte Stand. Verpasste Runden zählen sonst als 0.</p></div>`:''}`).join('')}
+  <button class="alt" style="margin-top:10px" data-a="rename">Namen speichern</button>
+  ${fin?'':`<h3 style="margin-top:20px">Jemand kommt dazu</h3><div class="mid"><label>Name<input id="mn" data-f="mn" maxlength="20" value="${E(ui.mn||'')}" autocomplete="off"></label><label>Startpunkte<input id="mp" data-f="mp" inputmode="numeric" value="${E(ui.mp??'')}" placeholder="${last}"></label></div>
+  ${(q=>q.length?`<div class="wrap" style="margin-top:8px">${q.map(x=>`<button class="chip" data-a="midname" data-v="${E(x)}">${E(x)}</button>`).join('')}</div>`:'')(names().filter(x=>!m.players.some(p=>p.toLowerCase()===x.toLowerCase())))}
+  <p class="soft">Leer heißt: Start mit ${last} ${n?'Punkten wie der letzte Platz':'Punkten'}.</p><button class="alt" data-a="addmid">Hinzufügen</button>`}
+  ${ui.ae?`<p class="bad note" role="alert">${E(ui.ae)}</p>`:''}</details>`:'';
   return`${back}<div class="head" style="--c:${gcol(g)}"><h1>${E(g.name)}</h1><p>${goal(g)}, ${winT(g)}</p></div>
   ${fin?`<div class="panel win"><h2>${E(list(w))} ${w.length>1?'gewinnen':'gewinnt'}!</h2><p style="margin:auto">${w.length>1?'Gleichstand':'Endstand'} mit ${b} Punkten nach ${n} ${n===1?'Runde':'Runden'}</p>${all('matches')[m.next]?`<button class="go" data-a="open" data-v="${E(m.next)}">Zur Revanche</button>`:boss?'<button class="go" data-a="again">Revanche mit denselben Spielern</button>':''}${boss?`<button class="alt" data-a="goon">${w.length>1?'Stechrunde spielen':'Trotzdem weiterspielen'}</button>`:''}</div>`:''}
   ${who}${ed?form:''}${fin?'':info}
-  <div class="panel" style="--c:${gcol(g)}">${ord.map(i=>`<div class="st ${n&&!fin&&s[i]===b&&w.length===1?'lead':''}"><span class="num rk">${n?1+s.filter(x=>g.win==='low'?x<s[i]:x>s[i]).length+'.':''}</span><b>${E(m.players[i])}</b><span class="num">${s[i]}</span><div class="bar"><i style="width:${Math.max(0,Math.min(100,s[i]/mx*100))}%"></i></div></div>`).join('')}</div>
+  <div class="panel" style="--c:${gcol(g)}">${ord.map(i=>`<div class="st ${on.includes(i)?'':'off'} ${on.includes(i)&&n&&!fin&&s[i]===b&&w.length===1?'lead':''}"><span class="num rk">${n&&on.includes(i)?1+on.filter(x=>g.win==='low'?s[x]<s[i]:s[x]>s[i]).length+'.':''}</span><b>${E(m.players[i])}</b><span class="num">${s[i]}</span><div class="bar"><i style="width:${Math.max(0,Math.min(100,s[i]/mx*100))}%"></i></div></div>`).join('')}${crew}</div>
   ${ed?'':form}
-  ${n?`<div class="panel"><h3>Alle Runden</h3><p class="soft">${boss?'Falsch eingetragen? Tippe bei der Runde auf „ändern“.':'Korrigieren kann nur der Spielführer.'}</p><div class="scroll"><table><thead><tr><th>Runde</th>${m.players.map(p=>`<th>${E(p)}</th>`).join('')}</tr></thead><tbody>${m.rounds.map((r,k)=>`<tr><td>${k+1}${boss?` <button data-a="edit" data-v="${k}" aria-label="Runde ${k+1} ändern">ändern</button>`:''}${r.ch?.length?'<small title="korrigiert"> *</small>':''}</td>${r.p.map((v,i)=>`<td>${E(v)}${g.kind==='skyjo'&&r.r&&r.r[i]!==v?'<br><small>doppelt</small>':''}${g.kind==='cabo'&&r.r[i]!==v?`<br><small>Karten ${E(r.r[i])}</small>`:''}${half.has(k+'_'+i)?`<br><small>Stand auf ${Math.floor(g.limit/2)}</small>`:''}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Summe</td>${s.map(v=>`<td>${v}</td>`).join('')}</tr></tfoot></table></div>${m.rounds.some(r=>r.ch?.length)?`<h3 style="margin-top:16px">* Korrekturen</h3>${m.rounds.flatMap((r,k)=>(r.ch||[]).map(c=>`<p class="soft">Runde ${k+1}, ${new Date(c.t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr, ${E(c.n||'ohne Namen')}: ${c.w.map((v,i)=>v===c.z[i]?'':`${E(m.players[i])} ${E(v)} → ${E(c.z[i])}`).filter(Boolean).join(', ')}</p>`)).join('')}`:''}</div>`:''}
+  ${n?`<div class="panel"><h3>Alle Runden</h3><p class="soft">${boss?'Falsch eingetragen? Tippe bei der Runde auf „ändern“.':'Korrigieren kann nur der Spielführer.'}</p><div class="scroll"><table><thead><tr><th>Runde</th>${m.players.map(p=>`<th>${E(p)}</th>`).join('')}</tr></thead><tbody>${m.rounds.map((r,k)=>`<tr><td>${k+1}${boss?` <button data-a="edit" data-v="${k}" aria-label="Runde ${k+1} ändern">ändern</button>`:''}${r.ch?.length?'<small title="korrigiert"> *</small>':''}</td>${m.players.map((_,i)=>[r.p[i],i]).map(([v,i])=>v==null||r.o?.includes(i)?'<td>–</td>':`<td>${E(v)}${g.kind==='skyjo'&&r.r&&r.r[i]!==v?'<br><small>doppelt</small>':''}${g.kind==='cabo'&&r.r[i]!==v?`<br><small>Karten ${E(r.r[i])}</small>`:''}${half.has(k+'_'+i)?`<br><small>Stand auf ${Math.floor(g.limit/2)}</small>`:''}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Summe</td>${s.map(v=>`<td>${v}</td>`).join('')}</tr></tfoot></table></div>${(m.adj||[]).map(a=>`<p class="soft">${E(m.players[a.i])} ${a.j?`ist ab Runde ${a.k+1} dabei und startet mit ${a.v} Punkten`:`ist ab Runde ${a.k+1} wieder dabei, Stand angepasst um ${a.v>0?'+':''}${a.v}`}.</p>`).join('')}${m.rounds.some(r=>r.ch?.length)?`<h3 style="margin-top:16px">* Korrekturen</h3>${m.rounds.flatMap((r,k)=>(r.ch||[]).map(c=>`<p class="soft">Runde ${k+1}, ${new Date(c.t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr, ${E(c.n||'ohne Namen')}: ${c.w.map((v,i)=>v===c.z[i]?'':`${E(m.players[i])} ${E(v)} → ${E(c.z[i])}`).filter(Boolean).join(', ')}</p>`)).join('')}`:''}</div>`:''}
   <div class="panel"><details id="dr" ${ui.dr?'open':''}><summary>Regeln</summary><p class="rules">${E(g.rules||'Keine Regeln eingetragen.')}</p></details>
-  ${boss?`<details id="dn" ${ui.dn?'open':''}><summary>Namen ändern</summary>${m.players.map((p,i)=>`<input style="margin-top:8px" id="n${i}" data-f="nm.${i}" maxlength="20" value="${E(ui.nm?.[i]??p)}" aria-label="Name von Person ${i+1}" autocomplete="off">`).join('')}<button class="alt" style="margin-top:10px" data-a="rename">Namen speichern</button></details>`:''}
   ${boss?`<div class="wrap">${!fin&&n?'<button class="link" data-a="finish">Spiel jetzt beenden</button>':''}${!fin&&!m.lead&&(!m.by||m.by===DEV)?'<button class="link" data-a="leadon">Spielführermodus einschalten</button>':''}<button class="link bad" data-a="delm">Partie löschen</button></div>`:''}</div>`},
 edit(){
   const f=ui.f,base=BASE.some(g=>g.id===ui.g);
@@ -459,7 +478,25 @@ function put(m,next,id=ui.m){m.rev=Math.max(m.rev||0,all('matches')[id]?.rev||0)
 const fresh=m=>{ui.d={...blank(m.players.length),k:m.k||0};ui.err=''};
 const create=(g,players,lead)=>{const id=uid();save('matches',id,{ts:Date.now(),players,rounds:[],end:null,g,rev:1,k:1,by:DEV,...(lead||{})});nav({v:'match',m:id,d:{...blank(players.length),k:1}});scold(g.kind);return id};
 const leadData=async()=>{const c=newCode(),lc=await hash(c);LS.set('pz-code:'+T+lc,c);return{lead:DEV,lc}};
+// Reichen bei Wizard die Karten noch, und liegt der Stand unter dem Spielende?
+function fits(m,pts){const g=m.g,N=part(m).length+1;
+  if(pts===null)return'Bitte eine ganze Zahl als Punkte eintragen.';
+  if(g.end==='points'&&(g.over?pts>g.limit:pts>=g.limit))return`Mit ${pts} Punkten wäre das Spiel sofort zu Ende.`;
+  if(g.kind==='wizard'){if(N>6||wizR(N)<=m.rounds.length)return`Zu ${N}. reichen die Karten nicht für die nächste Runde.`;m.g.limit=Math.min(g.limit,wizR(N))}
+  return''}
 const act={
+midname(v){ui.mn=v;render()},
+addmid(){const m=cur(),o=clone(m),id=ui.m,x=(ui.mn||'').trim(),s=sums(m),on=part(m),raw=String(ui.mp??'').trim(),pts=raw?int(raw):(m.g.win==='low'?Math.max:Math.min)(...on.map(i=>s[i]));
+  ui.ae=!x?'Trage einen Namen ein.':m.players.some(p=>p.toLowerCase()===x.toLowerCase())?'Den Namen gibt es schon. Macht die Person Pause, tippe auf „Wieder da“.':fits(m,pts);
+  if(ui.ae)return render();
+  const i=m.players.push(x)-1;if(m.rounds.length||pts)m.adj=[...(m.adj||[]),{k:m.rounds.length,i,v:pts,j:true}];
+  ui.mn='';delete ui.mp;ui.dn=false;put(m);render();toast(`${x} spielt jetzt mit`,()=>put(o,false,id))},
+pause(v){const m=cur(),o=clone(m),id=ui.m,i=+v;ui.ae='';if(part(m).length<=2){ui.ae='Mindestens zwei Personen müssen aktiv bleiben.';return render()}
+  m.off=[...(m.off||[]),i];put(m);render();toast(`${m.players[i]} macht Pause`,()=>put(o,false,id))},
+resume(v){const m=cur();ui.rs=+v;ui.rp=String(sums(m)[v]);ui.ae='';render()},
+resumeok(v){const m=cur(),o=clone(m),id=ui.m,i=+v,pts=int(ui.rp),now=sums(m)[i];ui.ae=fits(m,pts);if(ui.ae)return render();
+  m.off=(m.off||[]).filter(x=>x!==i);if(!m.off.length)delete m.off;if(pts!==now)m.adj=[...(m.adj||[]),{k:m.rounds.length,i,v:pts-now}];
+  delete ui.rs;ui.dn=false;put(m);render();toast(`${m.players[i]} ist wieder dabei`,()=>put(o,false,id))},
 warnon(){LS.set('pz-nowarn:'+T,false);render()},
 ren(){ui.ren=true;ui.un=myName();render();$('#un').focus()},
 savename(){const n=String(ui.un??LS.get('pz-name','')??'').trim();ui.ne='';if(!n){ui.ne='Trage deinen Namen ein.';return render()}act.pickname(n)},
@@ -485,7 +522,7 @@ join(){const m=cur(),x=(ui.np??myName()).trim();ui.je='';
 home(){nav({v:'home'})},more(){ui.more=true;render()},
 setup(v){if(v==='flip7'){const k=LS.get('pz-flip:'+T,'flip7');act.prepare(k==='flip7'?k:'flip7fies');ui.mega=k==='mega';keep();render()}else act.prepare(v)},
 variant(k){const old=game(ui.g),g=game(k==='flip7'?k:'flip7fies');if(String(ui.lim)===String(old.limit))ui.lim=g.limit;ui.g=g.id;ui.mega=k==='mega';ui.err='';LS.set('pz-flip:'+T,k);render()},
-prepare(v){const g=game(v),last=matches()[0]?.players,p=last?[...last]:[myName(),''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||'',lead:LS.get('pz-lead:'+T,false)})},
+prepare(v){const g=game(v),lm=matches()[0],last=lm&&here(lm),p=last?[...last]:[myName(),''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||'',lead:LS.get('pz-lead:'+T,false)})},
 addp(){ui.p.push('');render();document.getElementById('p'+(ui.p.length-1)).focus()},
 delp(v){ui.p.splice(+v,1);if(!ui.p.length)ui.p.push('');render()},
 chip(v){const i=ui.p.findIndex(x=>!x.trim());i<0?ui.p.push(v):ui.p[i]=v;render()},
@@ -504,11 +541,13 @@ closer(v){const t=v[0],i=+v.slice(1),d=ui.d,set=(t,x)=>{d[t]=x;if(d.edit==null)s
   set(t,d[t]===i?null:i);const pz=cur().g.kind==='platz';if(pz&&d[t]!=null)for(const o of'chx')if(o!==t&&d[o]===i)set(o,null);
   if(!pz&&t==='c'&&d.x!=null&&(d.c==null||d.c===d.x))set('x',null);ui.err='';render()},
 add(){
-  const m=cur(),d=ui.d,wiz=m.g.kind==='wizard',ed=d.edit!=null;ui.err='';
+  const m=cur(),d=ui.d,wiz=m.g.kind==='wizard',ed=d.edit!=null,ids=part(m,d.edit);ui.err='';
+  // Wer Pause macht, zählt nicht mit, auch wenn noch ein Entwurf da ist
+  if(!ed)pad(m);for(const t of['a','b'])d[t]=d[t].map((x,i)=>ids.includes(i)?x:'');for(const t of'chx')if(d[t]>=0&&d[t]!=null&&!ids.includes(d[t]))d[t]=null;
   const F=wiz?[...d.b,...d.a]:d.a,fi=fies(m.g.kind),bad=[...F,...fi?d.b:[]].some(x=>String(x).trim()&&int(x)===null);
   if(bad){ui.err='Bitte nur ganze Zahlen eintragen.';return render()}
   // Leere Felder zählen als 0. Nur ein ganz leeres Formular ist wohl ein Versehen (Doppeltipp)
-  if(m.g.kind==='platz'){const N=m.players.length,need=[d.c,...N>2?[d.h]:[],...N>3?[d.x]:[]];
+  if(m.g.kind==='platz'){const N=ids.length,need=[d.c,...N>2?[d.h]:[],...N>3?[d.x]:[]];
     if(need.some(x=>x==null)){ui.err=N>3?'Tippe den 1., den 2. und den letzten Platz an.':N>2?'Tippe den 1. und den 2. Platz an.':'Tippe den 1. Platz an.';return render()}
     if(new Set(need).size<need.length){ui.err='Eine Person kann nur einen Platz haben.';return render()}}
   else if(!ed&&![...F,...d.b].some(x=>String(x).trim())&&(m.g.kind!=='cabo'||d.h==null)){ui.err='Es ist noch gar nichts eingetragen. Trage bei mindestens einer Person etwas ein, auch eine 0 reicht.';return render()}
@@ -518,13 +557,13 @@ add(){
     if([...r.b,...r.t].some(x=>x<0)){ui.err='Ansagen und Stiche können nicht negativ sein.';return render()}
     if(sum!==k){ui.err=`Zusammen müssen es ${k} ${k===1?'Stich':'Stiche'} sein, eingetragen sind ${sum}.`;return render()}
   }else if(fi){r=rawF(d);if(r.r.some(x=>x<0)){ui.err='Bei Zahlen nur Werte ab 0 eintragen. Minuskarten gehören in das Feld Minus.';return render()}
-  }else if(m.g.kind==='platz'){r={r:m.players.map(()=>0),c:d.c,h:d.h??null,x:d.x??null}
+  }else if(m.g.kind==='platz'){r={r:d.a.map(()=>0),c:d.c,h:d.h??null,x:d.x??null}
   }else if(m.g.kind==='cabo'){r={r:n(d.a),c:d.c,h:d.h??null};
     if(r.r.some(x=>x<0)){ui.err='Kartensummen können nicht negativ sein.';return render()}
     if(d.c==null&&d.h==null){ui.err='Tippe an, wer Cabo gesagt hat, oder „Niemand“.';return render()}
   }else{r={r:n(d.a),c:d.c};
     if(m.g.kind==='skyjo'&&d.c==null){ui.err='Tippe an, wer die Runde beendet hat.';return render()}}
-  r.p=score(m.g.kind,r);
+  r.p=scoreP(m.g.kind,r,ids);const off=ed?m.rounds[d.edit].o:m.off;if(off?.length)r.o=off;
   if(ed){const o=m.rounds[d.edit];r.ch=o.ch||[];
     if(JSON.stringify(o.p)!==JSON.stringify(r.p))r.ch=[...r.ch,{n:myName(),t:Date.now(),w:o.p,z:r.p}].slice(-5);
     if(!r.ch.length)delete r.ch;m.rounds[d.edit]=r}else m.rounds.push(r);
@@ -532,12 +571,12 @@ add(){
   put(m,!ed);fresh(m);document.activeElement?.blur();render();scrollTo({top:0})},
 edit(v){const m=cur(),r=m.rounds[v];ui.d={a:(r.t||r.r).map(String),b:(r.b||r.r).map(String),c:r.c??null,h:r.h??null,x:r.x??null,edit:+v};ui.err='';render();$('#form').scrollIntoView({block:'center'})},
 cancel(){fresh(cur());render()},
-delr(){const m=cur(),o=clone(m),id=ui.m;m.rounds.splice(ui.d.edit,1);put(m,true);fresh(m);render();toast('Runde gelöscht',()=>put(o,true,id))},
+delr(){const m=cur(),o=clone(m),id=ui.m;const e=ui.d.edit;m.rounds.splice(e,1);if(m.adj)m.adj=m.adj.map(a=>a.k>e?{...a,k:a.k-1}:a);put(m,true);fresh(m);render();toast('Runde gelöscht',()=>put(o,true,id))},
 finish(){const m=cur(),o=clone(m),id=ui.m;m.end='done';put(m);render();scrollTo(0,0);toast('Spiel beendet',()=>put(o,true,id))},
 goon(){const m=cur();m.end='more';put(m,true);fresh(m);render();$('#form').scrollIntoView({block:'center'})},
-again(){const m=cur(),old=ui.m,ok=people(old).filter(p=>p.ok),id=create(m.g,m.players,m.lead?{lead:m.lead,lc:m.lc}:null);ok.forEach(p=>save('drafts',id+'_o_'+p.dev,{ok:true}));m.next=id;put(m,false,old)},
+again(){const m=cur(),old=ui.m,ok=people(old).filter(p=>p.ok),id=create(m.g,here(m),m.lead?{lead:m.lead,lc:m.lc}:null);ok.forEach(p=>save('drafts',id+'_o_'+p.dev,{ok:true}));m.next=id;put(m,false,old)},
 delm(){const o=cur(),id=ui.m;save('matches',id,null);Object.keys(all('drafts')).filter(k=>k.startsWith(id+'_')&&!/_[do]_/.test(k)).forEach(k=>save('drafts',k,null));nav({v:'home'});toast('Partie gelöscht',()=>put(o,true,id))},
-rename(){const m=cur(),mi=m.players.indexOf(LS.get('pz-me:'+T,''));m.players=m.players.map((p,i)=>(ui.nm?.[i]??p).trim()||p);if(new Set(m.players.map(x=>x.toLowerCase())).size<m.players.length){ui.err='Zwei Personen haben denselben Namen.';return render()}ui.err='';if(mi>=0)setName(m.players[mi]);put(m);ui.nm=null;ui.dn=false;render()},
+rename(){const m=cur(),mi=m.players.indexOf(LS.get('pz-me:'+T,''));m.players=m.players.map((p,i)=>(ui.nm?.[i]??p).trim()||p);if(new Set(m.players.map(x=>x.toLowerCase())).size<m.players.length){ui.ae='Zwei Personen haben denselben Namen.';return render()}ui.ae='';if(mi>=0)setName(m.players[mi]);put(m);ui.nm=null;ui.dn=false;render()},
 newgame(){nav({v:'edit',g:null,f:{name:'',win:'high',end:'points',limit:'100',over:false,rules:'',c:COL[6]}})},
 editgame(v){const g=clone(game(v));delete g.id;nav({v:'edit',g:v,f:g})},
 color(v){ui.f.c=v;render()},
