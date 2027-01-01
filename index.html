@@ -83,8 +83,8 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.65}fieldset:disa
 .ent.f{grid-template-columns:minmax(0,1fr) auto 92px}
 .fl{display:inline-flex;align-items:center;gap:8px;padding:4px 6px 4px 0;font-size:14px;white-space:nowrap}.fl i{width:24px;height:24px;border:2px solid var(--soft);border-radius:7px;display:grid;place-items:center;font:800 16px/1 system-ui}.fl[aria-checked=true] i{background:var(--act);color:var(--actink);border-color:var(--act)}
 .veil{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#1c153040;z-index:9}
-.glass{width:100%;max-width:560px;min-height:25vh;min-height:25dvh;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:18px 20px;color:#fff;border-radius:24px;border:1px solid #ffffff80;background:linear-gradient(160deg,#ffffff2e,#ffffff00 45%),#b4081ccc;-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);box-shadow:inset 0 1px 0 #ffffff99,0 18px 44px #0006}
-.glass h2{margin:0;font-size:30px}.glass p{margin:0;font-weight:700}.glass button{background:#fff;color:#9c0718}.glass :focus-visible{outline-color:#fff}
+.glass{width:100%;max-width:560px;min-height:25vh;min-height:25dvh;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:18px 20px;color:#fff;border-radius:24px;border:1px solid #ffffff80;background:linear-gradient(160deg,#ffffff2e,#ffffff00 45%),#c4081e85;-webkit-backdrop-filter:blur(5px) brightness(.62) saturate(1.3);backdrop-filter:blur(5px) brightness(.62) saturate(1.3);text-shadow:0 1px 3px #0008;box-shadow:inset 0 1px 0 #ffffff99,0 18px 44px #0006}
+.glass h2{margin:0;font-size:30px}.glass p{margin:0;font-weight:700}.glass button{text-shadow:none;background:#fff;color:#9c0718}.glass :focus-visible{outline-color:#fff}
 .brief{position:fixed;left:16px;right:16px;top:50%;transform:translateY(-50%);width:auto;margin:auto;text-align:center;align-items:center;z-index:9;pointer-events:none}
 </style></head><body><main id="app"></main><div id="toast" role="status"></div><div id="warn"></div>
 <script src="config.js"></script><script src="lib/firebase-app-compat.js"></script><script src="lib/firebase-database-compat.js"></script><script src="lib/qrcode.js"></script>
@@ -93,14 +93,14 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.65}fieldset:disa
 // ---------- Spiele ----------
 // win: low|high · end: points|rounds|none · over: Ende erst ÜBER dem Limit · kind: Sonderwertung
 const BASE=[
-{id:'flip7',name:'Flip 7',c:'#00738a',win:'high',end:'points',limit:200,min:3,max:18,kind:'flip',rules:`Ziel: Als Erste oder Erster 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl.
+{id:'flip7',name:'Flip 7',c:'#00738a',cheat:true,win:'high',end:'points',limit:200,min:3,max:18,kind:'flip',rules:`Ziel: Als Erste oder Erster 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl.
 
 Ablauf: Reihum entscheidest du, ob du noch eine Karte nimmst oder aussteigst. Liegt eine Zahl doppelt vor dir, bist du raus und bekommst 0 Punkte für die Runde.
 
 Wertung: Zahlenkarten addieren, zuerst x2 anwenden, dann die Pluskarten dazuzählen. Sieben verschiedene Zahlen sind ein Flip 7, beenden die Runde sofort und bringen 15 Punkte extra. Trage die Punkte ohne diese 15 ein und setze den Haken bei Flip 7.
 
 Bei Gleichstand an der Spitze: eine Stechrunde spielen.`},
-{id:'flip7fies',name:'Flip 7 voll fies',c:'#b85300',win:'high',end:'points',limit:200,min:3,max:18,kind:'fies',of:'flip7',rules:`Ziel: 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl. Bei Gleichstand spielt ihr weiter, bis jemand allein vorn liegt.
+{id:'flip7fies',name:'Flip 7 voll fies',c:'#b85300',cheat:true,win:'high',end:'points',limit:200,min:3,max:18,kind:'fies',of:'flip7',rules:`Ziel: 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl. Bei Gleichstand spielt ihr weiter, bis jemand allein vorn liegt.
 
 Ablauf: Wie bei Flip 7 nimmst du reihum noch eine Karte oder hörst auf. Liegt eine Zahl doppelt vor dir, bist du raus und bekommst 0 Punkte. Auch wer schon aufgehört hat, kann noch fiese Karten abbekommen.
 
@@ -312,12 +312,12 @@ function alarm(){
   const m=ui.v==='match'&&all('matches')[ui.m];
   if(!m||!m.g.cheat||m.rounds.length||$('#warn').firstChild||watched(myName())||LS.get('pz-nowarn:'+T,false)||LS.get('pz-warned:'+ui.m,false))return;
   const who=m.players.filter(watched);if(!who.length)return;
-  const id=ui.m;
-  $('#warn').innerHTML=`<div class="veil"><div class="glass" role="alertdialog" aria-modal="true" aria-labelledby="wt"><h2 id="wt">Schummel-Alarm!</h2><p>${E(list(who))} spielt mit. Passt bei ${E(m.g.name)} gut auf.</p><div class="row"><label class="chk grow"><input type="checkbox" id="nowarn">Nicht mehr zeigen</label><button id="wok">Verstanden</button></div></div></div>`;
+  const id=ui.m,k=m.g.kind;
+  $('#warn').innerHTML=`<div class="veil"><div class="glass" role="alertdialog" aria-modal="true" aria-labelledby="wt"><h2 id="wt">Schummel-Alarm!</h2><p>${E(list(who))} spielt mit${k==='flip'||fies(k)?` und zeigt gern auf andere. Entscheidet selbst, wer ${k==='flip'?'fiese Karten':'Minuskarten'} bekommt.`:`. Passt bei ${E(m.g.name)} gut auf.`}</p><div class="row"><label class="chk grow"><input type="checkbox" id="nowarn">Nicht mehr zeigen</label><button id="wok">Verstanden</button></div></div></div>`;
   $('#wok').onclick=()=>{LS.set('pz-warned:'+id,true);if($('#nowarn').checked)LS.set('pz-nowarn:'+T,true);$('#warn').innerHTML=''};
   $('#wok').focus({preventScroll:true})}
-function scold(){const n=myName();if(!watched(n))return;
-  const d=document.createElement('div');d.className='glass brief';d.setAttribute('role','alert');d.innerHTML=`<h2>${E(n)}, nicht schummeln!</h2><p>Und stifte auch niemanden dazu an.</p>`;
+function scold(k){const n=myName();if(!watched(n))return;
+  const d=document.createElement('div');d.className='glass brief';d.setAttribute('role','alert');d.innerHTML=`<h2>${E(n)}, nicht schummeln!</h2><p>${k==='flip'?'Und nicht auf andere zeigen, um von dir abzulenken.':fies(k)?'Und nicht auf andere zeigen, wenn Minuskarten verteilt werden.':'Die anderen passen auf.'}</p>`;
   $('#warn').replaceChildren(d);setTimeout(()=>d.remove(),3000)}
 
 // ---------- Daten ----------
@@ -457,7 +457,7 @@ const cur=()=>clone(norm(all('matches')[ui.m]));
 // next=true: neue Rundenkennung, alte Entwürfe gelten nicht mehr
 function put(m,next,id=ui.m){m.rev=Math.max(m.rev||0,all('matches')[id]?.rev||0)+1;if(next)m.k=m.rev;note='';save('matches',id,m)}
 const fresh=m=>{ui.d={...blank(m.players.length),k:m.k||0};ui.err=''};
-const create=(g,players,lead)=>{const id=uid();save('matches',id,{ts:Date.now(),players,rounds:[],end:null,g,rev:1,k:1,by:DEV,...(lead||{})});nav({v:'match',m:id,d:{...blank(players.length),k:1}});scold();return id};
+const create=(g,players,lead)=>{const id=uid();save('matches',id,{ts:Date.now(),players,rounds:[],end:null,g,rev:1,k:1,by:DEV,...(lead||{})});nav({v:'match',m:id,d:{...blank(players.length),k:1}});scold(g.kind);return id};
 const leadData=async()=>{const c=newCode(),lc=await hash(c);LS.set('pz-code:'+T+lc,c);return{lead:DEV,lc}};
 const act={
 warnon(){LS.set('pz-nowarn:'+T,false);render()},
