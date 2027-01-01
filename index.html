@@ -75,6 +75,7 @@ summary{font-weight:800;min-height:44px;display:flex;align-items:center;cursor:p
 .url{font-size:14px;overflow-wrap:anywhere;user-select:all}
 .me b::after{content:" (du)";font-weight:400;color:var(--soft)}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--panel);border-radius:16px;padding:5px;margin-top:14px}.seg button{padding:8px 4px}.seg [aria-pressed=true]{background:var(--act);color:var(--actink)}
 </style></head><body><main id="app"></main><div id="toast" role="status"></div>
 <script src="config.js"></script><script src="lib/firebase-app-compat.js"></script><script src="lib/firebase-database-compat.js"></script><script src="lib/qrcode.js"></script>
 <script>
@@ -89,7 +90,7 @@ Ablauf: Reihum entscheidest du, ob du noch eine Karte nimmst oder aussteigst. Li
 Wertung: Zahlenkarten addieren, zuerst x2 anwenden, dann die Pluskarten dazuzählen. Sieben verschiedene Zahlen beenden die Runde sofort und bringen 15 Punkte extra.
 
 Bei Gleichstand an der Spitze: eine Stechrunde spielen.`},
-{id:'flip7fies',name:'Flip 7 voll fies',c:'#a84300',win:'high',end:'points',limit:200,min:3,max:18,kind:'fies',rules:`Ziel: 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl. Bei Gleichstand spielt ihr weiter, bis jemand allein vorn liegt.
+{id:'flip7fies',name:'Flip 7 voll fies',c:'#a84300',win:'high',end:'points',limit:200,min:3,max:18,kind:'fies',of:'flip7',rules:`Ziel: 200 Punkte erreichen. Gewertet wird immer am Rundenende, dann gewinnt die höchste Punktzahl. Bei Gleichstand spielt ihr weiter, bis jemand allein vorn liegt.
 
 Ablauf: Wie bei Flip 7 nimmst du reihum noch eine Karte oder hörst auf. Liegt eine Zahl doppelt vor dir, bist du raus und bekommst 0 Punkte. Auch wer schon aufgehört hat, kann noch fiese Karten abbekommen.
 
@@ -229,7 +230,7 @@ function preview(){const m=all('matches')[ui.m];if(ui.v!=='match'||!m||!fies(m.g
 
 // ---------- Daten ----------
 const games=()=>{const o=all('games'),b=BASE.map(g=>o[g.id]?{...g,...o[g.id],id:g.id}:g);
-  return[...b,...Object.keys(o).filter(i=>!BASE.some(g=>g.id===i)).map(i=>({...o[i],id:i})).sort((a,b)=>(a.ts||0)-(b.ts||0))].filter(g=>!g.hidden)};
+  return[...b,...Object.keys(o).filter(i=>!BASE.some(g=>g.id===i)).map(i=>({...o[i],id:i})).sort((a,b)=>(a.ts||0)-(b.ts||0))].filter(g=>!g.hidden||g.of)};
 const game=id=>games().find(g=>g.id===id);
 const matches=()=>Object.entries(all('matches')).map(([id,m])=>({...m,id})).filter(m=>Array.isArray(m.players)&&Array.isArray(m.rounds)&&m.g).sort((a,b)=>b.ts-a.ts);
 const wizR=n=>Math.floor(60/Math.max(3,Math.min(6,n)));
@@ -269,7 +270,7 @@ home(){
   const w={};done.forEach(m=>winners(m).forEach(n=>w[n]=(w[n]||0)+1));const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,8);
   const it=m=>{const s=sums(m);return`<button class="item" style="--c:${col(m.g.c)}" data-a="open" data-v="${E(m.id)}"><span class="dot"></span><div>${E(m.g.name)}${over(m)?`: ${E(list(winners(m)))} gewinnt`.replace(/gewinnt$/,winners(m).length>1?'gewinnen':'gewinnt'):''}<small>${m.players.map((p,i)=>E(p)+' '+s[i]).join(', ')}</small><small>${new Date(m.ts).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})}, ${m.rounds.length} ${m.rounds.length===1?'Runde':'Runden'}</small></div></button>`};
   return`<div class="top"><span></span>${inv}</div>${run.length?`<h1>Weiterspielen</h1>${run.slice(0,ui.more?99:3).map(it).join('')}<h2>Neues Spiel</h2>`:'<h1>Was spielt ihr heute?</h1>'}
-  <div class="deck">${games().map(g=>`<button class="card" style="--c:${col(g.c)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden, ':''}${winT(g)}</span></button>`).join('')}
+  <div class="deck">${games().filter(g=>!g.of).map(g=>`<button class="card" style="--c:${col(g.c)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden, ':''}${winT(g)}</span></button>`).join('')}
   <button class="card new" data-a="newgame"><b>Eigenes Spiel</b><i>+</i><span>mit Regeln anlegen</span></button></div>
   ${ws.length?`<h2>Siege</h2><div class="panel">${ws.map(([n,k])=>`<div class="st"><span></span><b>${E(n)}</b><span class="num">${k}</span><div class="bar"><i style="width:${k/ws[0][1]*100}%"></i></div></div>`).join('')}</div>`:''}
   ${done.length?`<h2>Gespielt</h2>${done.slice(0,ui.more?999:5).map(it).join('')}`:''}
@@ -278,11 +279,11 @@ setup(){
   const g=game(ui.g);if(!g)return views.home();
   const free=names().filter(n=>!ui.p.some(x=>x.trim()===n)),n=ui.p.filter(x=>x.trim()).length;
   return`${back}<div class="head" style="--c:${col(g.c)}"><h1>${E(g.name)}</h1><p>${goal(g)}, ${winT(g)}</p></div>
+  ${g.id==='flip7'||g.of==='flip7'?`<div class="seg" role="group" aria-label="Variante">${[['flip7','Normal'],['fies','Voll fies'],['mega','Mega fies']].map(([k,t])=>`<button data-a="variant" data-v="${k}" aria-pressed="${k===(g.of?(ui.mega?'mega':'fies'):'flip7')}">${t}</button>`).join('')}</div>${ui.mega&&g.of?'<p class="note">Mega fies: Runden können unter 0 gehen, und ein Flip 7 darf anderen 15 Punkte abziehen.</p>':''}`:''}
   <div class="panel"><h3>Wer spielt mit?</h3>
   ${ui.p.map((x,i)=>`<div class="row" style="margin-top:8px"><input class="grow" id="p${i}" data-f="p.${i}" value="${E(x)}" maxlength="20" placeholder="Name" aria-label="Name von Person ${i+1}" autocomplete="off" enterkeyhint="next"><button data-a="delp" data-v="${i}" aria-label="Person ${i+1} entfernen">Weg</button></div>`).join('')}
   <div class="wrap" style="margin-top:10px"><button class="alt" data-a="addp">Person hinzufügen</button>${free.map(x=>`<button class="chip" data-a="chip" data-v="${E(x)}">${E(x)}</button>`).join('')}</div>
   ${g.end!=='none'?`<label for="lim" style="margin-top:16px">${g.end==='points'?(g.over?'Spiel endet über … Punkten':'Spiel endet ab … Punkten'):'Anzahl Runden'}</label><input id="lim" data-f="lim" inputmode="numeric" value="${E(ui.lim)}" ${g.kind==='wizard'?`placeholder="${wizR(n)} (passend zur Spielerzahl)"`:''}>`:''}
-  ${g.kind==='fies'?`<label class="chk" style="margin-top:10px"><input type="checkbox" id="mega" data-f="mega" ${ui.mega?'checked':''}>Mega fies spielen (Runden können unter 0 gehen)</label>`:''}
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
   <button class="go" data-a="start">Spiel starten</button></div>
   <div class="panel"><h3>Regeln</h3><p class="rules">${E(g.rules||'Noch keine Regeln eingetragen.')}</p><button class="alt" data-a="editgame" data-v="${E(g.id)}">Spiel und Regeln bearbeiten</button></div>`},
@@ -324,12 +325,12 @@ edit(){
   <p style="margin-top:14px"><b>Kartenfarbe</b></p><div class="wrap" style="gap:12px">${COL.map((c,i)=>`<button class="sw" style="--c:${c}" data-a="color" data-v="${c}" aria-pressed="${f.c===c}" aria-label="Farbe ${i+1}"></button>`).join('')}</div>
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
   <button class="go" data-a="savegame">Spiel speichern</button>
-  ${ui.g?`<div class="wrap">${base&&all('games')[ui.g]?'<button class="link" data-a="reset">Originalregeln wiederherstellen</button>':''}<button class="link bad" data-a="delgame">Spiel entfernen</button></div>`:''}</div>
+  ${ui.g?`<div class="wrap">${base&&all('games')[ui.g]?'<button class="link" data-a="reset">Originalregeln wiederherstellen</button>':''}${f.of?'':'<button class="link bad" data-a="delgame">Spiel entfernen</button>'}</div>`:''}</div>
   ${ui.g?'<p class="note">Laufende und alte Partien behalten ihre bisherigen Regeln.</p>':''}`}
 };
 function render(){
   stale=false;pull();const a=document.activeElement,id=a?.id,sel=a?.selectionStart;
-  const h=ui.v==='home'&&BASE.some(g=>all('games')[g.id]?.hidden)?'<button class="link" data-a="unhide">Entfernte Spiele zurückholen</button>':'';
+  const h=ui.v==='home'&&BASE.some(g=>!g.of&&all('games')[g.id]?.hidden)?'<button class="link" data-a="unhide">Entfernte Spiele zurückholen</button>':'';
   app.innerHTML=(views[ui.v]||views.home)()+h+(note?`<p class="panel note" role="alert">${E(note)}</p>`:'')+`<p class="note" id="sync">${syncText()}</p>`;
   if(id&&id!=='app'){const e=document.getElementById(id);if(e&&e!==document.activeElement){e.focus({preventScroll:true});try{e.setSelectionRange(sel,sel)}catch{}}}
 }
@@ -355,7 +356,9 @@ join(){const m=cur(),x=(ui.np||'').trim();ui.je='';
   m.players.push(x);if(m.g.kind==='wizard'&&m.g.limit===wizR(m.players.length-1))m.g.limit=wizR(m.players.length);
   LS.set('pz-me:'+T,x);ui.np='';put(m,true);fresh(m);document.activeElement?.blur();render()},
 home(){nav({v:'home'})},more(){ui.more=true;render()},
-setup(v){const g=game(v),last=matches()[0]?.players,p=last?[...last]:['',''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||''})},
+setup(v){if(v==='flip7'){const k=LS.get('pz-flip:'+T,'flip7');act.prepare(k==='flip7'?k:'flip7fies');ui.mega=k==='mega';keep();render()}else act.prepare(v)},
+variant(k){const old=game(ui.g),g=game(k==='flip7'?k:'flip7fies');if(String(ui.lim)===String(old.limit))ui.lim=g.limit;ui.g=g.id;ui.mega=k==='mega';ui.err='';LS.set('pz-flip:'+T,k);render()},
+prepare(v){const g=game(v),last=matches()[0]?.players,p=last?[...last]:['',''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||''})},
 addp(){ui.p.push('');render();document.getElementById('p'+(ui.p.length-1)).focus()},
 delp(v){ui.p.splice(+v,1);if(!ui.p.length)ui.p.push('');render()},
 chip(v){const i=ui.p.findIndex(x=>!x.trim());i<0?ui.p.push(v):ui.p[i]=v;render()},
@@ -405,8 +408,8 @@ savegame(){const f=clone(ui.f);f.name=f.name.trim();ui.err='';
   else if(f.end!=='none'&&f.kind!=='wizard'){f.limit=int(f.limit);if(!(f.limit>0))ui.err='Trage eine Zahl über 0 ein, bei der das Spiel endet.'}
   if(ui.err)return render();
   if(f.end==='none')f.limit=0;if(f.end!=='points')f.over=false;f.ts=f.ts||Date.now();
-  const id=ui.g||uid();save('games',id,f);act.setup(id)},
-reset(){save('games',ui.g,null);act.setup(ui.g)},
+  const id=ui.g||uid();save('games',id,f);act.prepare(id)},
+reset(){save('games',ui.g,null);act.prepare(ui.g)},
 delgame(){const id=ui.g,o=all('games')[id]??null,b=BASE.find(g=>g.id===id);if(b)save('games',id,{...(o||{}),hidden:true});else save('games',id,null);nav({v:'home'});toast('Spiel entfernt',()=>save('games',id,o))},
 unhide(){for(const g of BASE){const o=all('games')[g.id];if(o?.hidden){const c=clone(o);delete c.hidden;save('games',g.id,Object.keys(c).length?c:null)}}render()}
 };
