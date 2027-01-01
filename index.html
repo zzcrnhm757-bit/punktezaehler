@@ -82,7 +82,11 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.65}fieldset:disa
 .x{width:48px;flex:none;padding:0;font-size:20px}
 .ent.f{grid-template-columns:minmax(0,1fr) auto 92px}
 .fl{display:inline-flex;align-items:center;gap:8px;padding:4px 6px 4px 0;font-size:14px;white-space:nowrap}.fl i{width:24px;height:24px;border:2px solid var(--soft);border-radius:7px;display:grid;place-items:center;font:800 16px/1 system-ui}.fl[aria-checked=true] i{background:var(--act);color:var(--actink);border-color:var(--act)}
-</style></head><body><main id="app"></main><div id="toast" role="status"></div>
+.veil{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#1c153040;z-index:9}
+.glass{width:100%;max-width:560px;min-height:25vh;min-height:25dvh;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:18px 20px;color:#fff;border-radius:24px;border:1px solid #ffffff80;background:linear-gradient(160deg,#ffffff2e,#ffffff00 45%),#b4081ccc;-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);box-shadow:inset 0 1px 0 #ffffff99,0 18px 44px #0006}
+.glass h2{margin:0;font-size:30px}.glass p{margin:0;font-weight:700}.glass button{background:#fff;color:#9c0718}.glass :focus-visible{outline-color:#fff}
+.brief{position:fixed;left:16px;right:16px;top:50%;transform:translateY(-50%);width:auto;margin:auto;text-align:center;align-items:center;z-index:9;pointer-events:none}
+</style></head><body><main id="app"></main><div id="toast" role="status"></div><div id="warn"></div>
 <script src="config.js"></script><script src="lib/firebase-app-compat.js"></script><script src="lib/firebase-database-compat.js"></script><script src="lib/qrcode.js"></script>
 <script>
 {
@@ -113,14 +117,14 @@ Mega fies: Eine Runde kann unter 0 gehen, Minuskarten treffen auch Leute, die sc
 Ablauf: Jeder bekommt 10 Karten, vier Karten starten die Reihen. Alle legen verdeckt eine Karte und decken gleichzeitig auf. Die niedrigste wird zuerst angelegt, immer an die Reihe mit der kleinsten Differenz. Wer die sechste Karte legt, nimmt die fünf Karten der Reihe. Passt deine Karte nirgends, nimmst du eine Reihe deiner Wahl.
 
 Hornochsen je Karte: normale Zahl 1, Fünferzahl 2, Zehnerzahl 3, Paschzahl (11, 22 …) 5, die 55 zählt 7.`},
-{id:'skyjo',name:'Skyjo',c:'#1660b8',win:'low',end:'points',limit:100,min:2,max:8,kind:'skyjo',rules:`Ziel: Möglichst wenige Punkte. Das Spiel endet nach der Runde, in der jemand 100 Punkte oder mehr hat. Die niedrigste Summe gewinnt.
+{id:'skyjo',name:'Skyjo',c:'#1660b8',cheat:true,win:'low',end:'points',limit:100,min:2,max:8,kind:'skyjo',rules:`Ziel: Möglichst wenige Punkte. Das Spiel endet nach der Runde, in der jemand 100 Punkte oder mehr hat. Die niedrigste Summe gewinnt.
 
 Ablauf: Jeder hat 12 verdeckte Karten in 4 Spalten zu je 3. Reihum Karte ziehen und tauschen oder aufdecken. Drei gleiche offene Karten in einer Spalte kommen weg.
 
 Rundenende: Sobald jemand alle Karten offen hat, sind alle anderen noch einmal dran. Dann zählt jeder seine Karten, Minuswerte sind möglich.
 
 Verdoppeln: Wer die Runde beendet, muss allein die wenigsten Punkte haben. Sonst zählen die eigenen Punkte doppelt, aber nur wenn sie positiv sind. Tippe in der Partie an, wer beendet hat, dann rechnet die App das aus.`},
-{id:'cabo',name:'Cabo',c:'#ad2470',win:'low',end:'points',limit:100,over:true,min:2,max:10,kind:'cabo',rules:`Ziel: Möglichst wenige Punkte. Das Spiel endet, sobald jemand über 100 Punkte hat. Die niedrigste Summe gewinnt. Ein Kartenspiel reicht für 2 bis 5 Personen.
+{id:'cabo',name:'Cabo',c:'#ad2470',cheat:true,win:'low',end:'points',limit:100,over:true,min:2,max:10,kind:'cabo',rules:`Ziel: Möglichst wenige Punkte. Das Spiel endet, sobald jemand über 100 Punkte hat. Die niedrigste Summe gewinnt. Ein Kartenspiel reicht für 2 bis 5 Personen.
 
 Ablauf: Jeder hat vier verdeckte Karten und sieht sich am Anfang zwei davon an. Reihum Karte ziehen und tauschen oder ablegen, um die eigene Summe klein zu halten. Gleiche Karten darfst du zusammen tauschen.
 
@@ -135,7 +139,7 @@ Zwei 12er und beide 13er: Wer sie am Rundenende hat, bekommt 0 Punkte, alle ande
 Genau 100: Der Stand fällt auf 50 zurück, einmal pro Person und Spiel.
 
 Trage in der Partie nur die Kartensummen ein und tippe an, wer Cabo gesagt hat. Den Rest rechnet die App.`},
-{id:'romme',name:'Rommé',c:'#bd1f33',win:'low',end:'points',limit:500,min:2,max:6,rules:`Ziel: Möglichst wenige Minuspunkte. Für Rommé gibt es keine einheitliche Endpunktzahl. Hier sind 500 voreingestellt, du kannst das vor jeder Partie ändern.
+{id:'romme',name:'Rommé',c:'#bd1f33',cheat:true,win:'low',end:'points',limit:500,min:2,max:6,rules:`Ziel: Möglichst wenige Minuspunkte. Für Rommé gibt es keine einheitliche Endpunktzahl. Hier sind 500 voreingestellt, du kannst das vor jeder Partie ändern.
 
 Ablauf: Karte ziehen, Sätze oder Folgen ab drei Karten auslegen, eine Karte abwerfen. Die erste Auslage braucht je nach Runde 30 oder 40 Augen. Einigt euch vorher.
 
@@ -147,12 +151,12 @@ Hausregel, falls ihr sie nutzt: Bei Hand-Rommé (alles in einem Zug ausgelegt) z
 Runden: In Runde 1 gibt es eine Karte, dann jede Runde eine mehr. Zu dritt 20 Runden, zu viert 15, zu fünft 12, zu sechst 10.
 
 Wertung: Vorhersage richtig bringt 20 Punkte plus 10 je Stich. Falsch kostet 10 Punkte für jeden Stich Abweichung. Trage in der Partie Vorhersage und Stiche ein, die App rechnet.`},
-{id:'uno',name:'Uno',c:'#1c1530',win:'high',end:'points',limit:500,min:2,max:10,rules:`Ziel: Als Erste oder Erster 500 Punkte erreichen.
+{id:'uno',name:'Uno',c:'#1c1530',cheat:true,win:'high',end:'points',limit:500,min:2,max:10,rules:`Ziel: Als Erste oder Erster 500 Punkte erreichen.
 
 Ablauf: Karte mit gleicher Farbe, Zahl oder gleichem Zeichen ablegen, sonst ziehen. Bei der vorletzten Karte "Uno" rufen.
 
 Wertung: Nur wer die Runde gewinnt, bekommt Punkte, und zwar für alle Karten, die die anderen noch haben. Zahlenkarten nach Wert, Zieh Zwei, Richtungswechsel und Aussetzen je 20, Farbwahl und Zieh Vier je 50. Alle anderen tragen 0 ein.`},
-{id:'nonstop',name:'Nonstop Cards',c:'#1f7040',win:'high',end:'points',limit:10,min:2,max:8,kind:'platz',rules:`Ziel: Als Erste oder Erster 10 Punkte erreichen. Ihr könnt vorher auch ein anderes Ziel ausmachen.
+{id:'nonstop',name:'Nonstop Cards',c:'#1f7040',cheat:true,win:'high',end:'points',limit:10,min:2,max:8,kind:'platz',rules:`Ziel: Als Erste oder Erster 10 Punkte erreichen. Ihr könnt vorher auch ein anderes Ziel ausmachen.
 
 Ablauf: Jeder bekommt 8 Buchstabenkarten. Die App zum Spiel nennt ein Thema, und alle suchen gleichzeitig passende Begriffe. Passt der Anfangsbuchstabe zu einer deiner Karten, legst du sie ab. Die Nonstop-Cards-Karte ist ein Joker für jeden Buchstaben. Doppelte Antworten zu einem Thema gelten nicht. Für falsche Antworten ziehst du eine Strafkarte.
 
@@ -299,6 +303,23 @@ function leadPanel(m){const o=people(ui.m).filter(p=>p.dev!==DEV),c=LS.get('pz-c
   ${c?`<details><summary>Code für ein anderes Handy zeigen</summary><p>Mit <b>${E(c)}</b> übernimmt ein anderes Handy die Spielführung. Zeig ihn nur Leuten, denen du vertraust.</p></details>`:''}<button class="link" data-a="leadoff">Spielführermodus ausschalten</button>`}
 const sig=()=>{const m=all('matches')[ui.m];return m?role(m)+leader(m):''};let shown='';
 
+// ---------- Schummel-Alarm ----------
+// Kurzwerte statt Klarnamen, weil dieser Code öffentlich ist. Der angezeigte Name kommt aus der Partie.
+const WATCH=[2547979785, 1663027336];
+const fnv=t=>{let h=2166136261;for(const c of t)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;return h};
+const watched=n=>String(n).toLowerCase().split(/[^a-zäöüß]+/).some(w=>w&&WATCH.includes(fnv(w)));
+function alarm(){
+  const m=ui.v==='match'&&all('matches')[ui.m];
+  if(!m||!m.g.cheat||m.rounds.length||$('#warn').firstChild||watched(myName())||LS.get('pz-nowarn:'+T,false)||LS.get('pz-warned:'+ui.m,false))return;
+  const who=m.players.filter(watched);if(!who.length)return;
+  const id=ui.m;
+  $('#warn').innerHTML=`<div class="veil"><div class="glass" role="alertdialog" aria-modal="true" aria-labelledby="wt"><h2 id="wt">Schummel-Alarm!</h2><p>${E(list(who))} spielt mit. Passt bei ${E(m.g.name)} gut auf.</p><div class="row"><label class="chk grow"><input type="checkbox" id="nowarn">Nicht mehr zeigen</label><button id="wok">Verstanden</button></div></div></div>`;
+  $('#wok').onclick=()=>{LS.set('pz-warned:'+id,true);if($('#nowarn').checked)LS.set('pz-nowarn:'+T,true);$('#warn').innerHTML=''};
+  $('#wok').focus({preventScroll:true})}
+function scold(){const n=myName();if(!watched(n))return;
+  const d=document.createElement('div');d.className='glass brief';d.setAttribute('role','alert');d.innerHTML=`<h2>${E(n)}, nicht schummeln!</h2><p>Und stifte auch niemanden dazu an.</p>`;
+  $('#warn').replaceChildren(d);setTimeout(()=>d.remove(),3000)}
+
 // ---------- Daten ----------
 const games=()=>{const o=all('games'),b=BASE.map(g=>o[g.id]?{...g,...o[g.id],id:g.id}:g);
   return[...b,...Object.keys(o).filter(i=>!BASE.some(g=>g.id===i)).map(i=>({...o[i],id:i})).sort((a,b)=>(a.ts||0)-(b.ts||0))].filter(g=>!g.hidden||g.of)};
@@ -352,7 +373,7 @@ home(){
   const it=m=>{const s=sums(m);return`<button class="item" style="--c:${gcol(m.g)}" data-a="open" data-v="${E(m.id)}"><span class="dot"></span><div>${E(m.g.name)}${over(m)?`: ${E(list(winners(m)))} gewinnt`.replace(/gewinnt$/,winners(m).length>1?'gewinnen':'gewinnt'):''}<small>${m.players.map((p,i)=>E(p)+' '+s[i]).join(', ')}</small><small>${new Date(m.ts).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})}, ${m.rounds.length} ${m.rounds.length===1?'Runde':'Runden'}</small></div></button>`};
   const me=myName(),kn=names().filter(n=>n!==me);
   return`<div class="top">${me&&!ui.ren?`<button class="link" data-a="ren" aria-label="Du bist ${E(me)}, Namen ändern">Hallo ${E(me)}</button>`:'<span></span>'}${inv}</div>
-  ${!me||ui.ren?`<div class="panel" style="margin-bottom:22px"><h3>Wie heißt du?</h3><p class="soft">Dieses Handy merkt sich deinen Namen, und die anderen können dich direkt auswählen.</p><div class="row"><input class="grow" id="un" data-f="un" maxlength="20" value="${E(ui.un??(me||LS.get('pz-name','')||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="savename">Merken</button></div>${kn.length?`<p class="soft" style="margin-top:12px">Oder tippe dich an, falls du schon dabei warst:</p><div class="wrap">${kn.map(n=>`<button class="chip" data-a="pickname" data-v="${E(n)}">${E(n)}</button>`).join('')}</div>`:''}${ui.ne?`<p class="bad note" role="alert">${E(ui.ne)}</p>`:''}</div>`:''}
+  ${!me||ui.ren?`<div class="panel" style="margin-bottom:22px"><h3>Wie heißt du?</h3><p class="soft">Dieses Handy merkt sich deinen Namen, und die anderen können dich direkt auswählen.</p><div class="row"><input class="grow" id="un" data-f="un" maxlength="20" value="${E(ui.un??(me||LS.get('pz-name','')||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="savename">Merken</button></div>${kn.length?`<p class="soft" style="margin-top:12px">Oder tippe dich an, falls du schon dabei warst:</p><div class="wrap">${kn.map(n=>`<button class="chip" data-a="pickname" data-v="${E(n)}">${E(n)}</button>`).join('')}</div>`:''}${LS.get('pz-nowarn:'+T,false)&&!watched(me)?'<button class="link" data-a="warnon">Schummel-Alarm wieder einschalten</button>':''}${ui.ne?`<p class="bad note" role="alert">${E(ui.ne)}</p>`:''}</div>`:''}
   ${run.length?`<h1>Weiterspielen</h1>${run.slice(0,ui.more?99:3).map(it).join('')}<h2>Neues Spiel</h2>`:'<h1>Was spielt ihr heute?</h1>'}
   <div class="deck">${games().filter(g=>!g.of).map(g=>`<button class="card" style="--c:${gcol(g)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden, ':''}${winT(g)}</span></button>`).join('')}
   <button class="card new" data-a="newgame"><b>Eigenes Spiel</b><i>+</i><span>mit Regeln anlegen</span></button></div>
@@ -412,6 +433,7 @@ edit(){
   ${f.kind==='wizard'?'':`<label for="fe" style="margin-top:14px">Wann ist Schluss?</label><select id="fe" data-f="f.end" data-r="1">${o('end','points','Bei einer Punktzahl')}${o('end','rounds','Nach einer Anzahl Runden')}${o('end','none','Wir beenden es selbst')}</select>`}
   ${f.end==='none'||f.kind==='wizard'?'':`<label for="fl" style="margin-top:14px">${f.end==='points'?'Punktzahl':'Runden'}</label><input id="fl" data-f="f.limit" inputmode="numeric" value="${E(f.limit)}">`}
   ${f.end==='points'?`<label class="chk"><input type="checkbox" id="fo" data-f="f.over" ${f.over?'checked':''}>Erst beenden, wenn die Zahl überschritten ist</label>`:''}
+  <label class="chk"><input type="checkbox" id="fc" data-f="f.cheat" ${f.cheat?'checked':''}>Hier kann man schummeln (Schummel-Alarm möglich)</label>
   <label for="fr" style="margin-top:14px">Regeln und Wertung</label><textarea id="fr" data-f="f.rules" rows="9" maxlength="6000" placeholder="Zum Beispiel: Ziel, Ablauf, was welche Karte zählt">${E(f.rules)}</textarea>
   <p style="margin-top:14px"><b>Kartenfarbe</b></p><div class="wrap" style="gap:12px">${COL.map((c,i)=>`<button class="sw" style="--c:${c}" data-a="color" data-v="${c}" aria-pressed="${f.c===c}" aria-label="Farbe ${i+1}"></button>`).join('')}</div>
   ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}
@@ -425,7 +447,7 @@ function render(){
   stale=false;pull();const a=document.activeElement,id=a?.id,sel=a?.selectionStart;
   const h=ui.v==='home'&&BASE.some(g=>!g.of&&all('games')[g.id]?.hidden)?'<button class="link" data-a="unhide">Entfernte Spiele zurückholen</button>':'';
   app.innerHTML=(views[ui.v]||views.home)()+h+(note?`<p class="panel note" role="alert">${E(note)}</p>`:'')+`<p class="note" id="sync">${syncText()}</p>`;
-  register();
+  register();alarm();
   if(id&&id!=='app'){const e=document.getElementById(id);if(e&&e!==document.activeElement){e.focus({preventScroll:true});try{e.setSelectionRange(sel,sel)}catch{}}}
 }
 let tt,undo=null;
@@ -435,9 +457,10 @@ const cur=()=>clone(norm(all('matches')[ui.m]));
 // next=true: neue Rundenkennung, alte Entwürfe gelten nicht mehr
 function put(m,next,id=ui.m){m.rev=Math.max(m.rev||0,all('matches')[id]?.rev||0)+1;if(next)m.k=m.rev;note='';save('matches',id,m)}
 const fresh=m=>{ui.d={...blank(m.players.length),k:m.k||0};ui.err=''};
-const create=(g,players,lead)=>{const id=uid();save('matches',id,{ts:Date.now(),players,rounds:[],end:null,g,rev:1,k:1,by:DEV,...(lead||{})});nav({v:'match',m:id,d:{...blank(players.length),k:1}});return id};
+const create=(g,players,lead)=>{const id=uid();save('matches',id,{ts:Date.now(),players,rounds:[],end:null,g,rev:1,k:1,by:DEV,...(lead||{})});nav({v:'match',m:id,d:{...blank(players.length),k:1}});scold();return id};
 const leadData=async()=>{const c=newCode(),lc=await hash(c);LS.set('pz-code:'+T+lc,c);return{lead:DEV,lc}};
 const act={
+warnon(){LS.set('pz-nowarn:'+T,false);render()},
 ren(){ui.ren=true;ui.un=myName();render();$('#un').focus()},
 savename(){const n=String(ui.un??LS.get('pz-name','')??'').trim();ui.ne='';if(!n){ui.ne='Trage deinen Namen ein.';return render()}act.pickname(n)},
 pickname(n){setName(n);ui.ren=false;delete ui.un;ui.ne='';document.activeElement?.blur();render()},
@@ -474,7 +497,7 @@ async start(){
   else if(new Set(p.map(x=>x.toLowerCase())).size<p.length)ui.err='Zwei Personen haben denselben Namen.';
   else if(g.end!=='none'&&!(lim>0))ui.err='Trage eine Zahl über 0 ein, bei der das Spiel endet.';
   if(ui.err)return render();
-  const mega=g.kind==='fies'&&ui.mega,lead=ui.lead?await leadData():null;LS.set('pz-lead:'+T,!!ui.lead);create({name:g.name+(mega?' (mega)':''),c:g.c,win:g.win,end:g.end,limit:g.end==='none'?0:lim,over:!!g.over,kind:mega?'mega':g.kind||'',rules:g.rules||''},p,lead)},
+  const mega=g.kind==='fies'&&ui.mega,lead=ui.lead?await leadData():null;LS.set('pz-lead:'+T,!!ui.lead);create({name:g.name+(mega?' (mega)':''),c:g.c,win:g.win,end:g.end,limit:g.end==='none'?0:lim,over:!!g.over,kind:mega?'mega':g.kind||'',cheat:!!g.cheat,rules:g.rules||''},p,lead)},
 open(v){const m=all('matches')[v];nav({v:'match',m:v,d:{...blank(m.players.length),k:m.k||0}})},
 neg(v){const x=String(ui.d.a[v]).trim();ui.d.a[v]=/^[-−]/.test(x)?x.slice(1):'-'+x;render();const e=document.getElementById('a'+v);e.focus();e.setSelectionRange(9,9);share(+v)},
 closer(v){const t=v[0],i=+v.slice(1),d=ui.d,set=(t,x)=>{d[t]=x;if(d.edit==null)save('drafts',ui.m+'_'+t,{k:d.k||0,c:x})};
