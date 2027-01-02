@@ -96,7 +96,13 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.65}fieldset:disa
 .gold ol{list-style:none;margin:10px 0 0;padding:0;max-height:42vh;overflow:auto;text-align:left}.gold li{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;padding:7px 4px;border-top:1px solid #ffffff40;font-weight:700;animation:rise .45s both;animation-delay:calc(var(--i)*.09s)}.gold li .num{font-size:22px}.gold li span:nth-child(2){overflow-wrap:anywhere}.gold li.one{color:#f9c933}
 @keyframes pop{from{transform:scale(.6);opacity:0}}@keyframes rise{from{transform:translateY(14px);opacity:0}}
 @media(prefers-reduced-motion:reduce){.gold,.gold li{animation:none!important}}
-</style></head><body><main id="app"></main><div id="toast" role="status"></div><div id="warn"></div><div id="party"></div>
+.av{flex:none;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--c);color:#fff;font:400 20px/1 "Lilita One",system-ui}.av.s{width:28px;height:28px;font-size:14px;vertical-align:middle;margin-right:8px}.av.l{width:104px;height:104px;font-size:48px;border:5px solid #fff;box-shadow:0 0 0 1px #0002}
+.nm{min-height:0;padding:0;border-radius:6px;text-align:left}.top .link .av{margin:0 8px 0 0;text-decoration:none}
+.pro{display:flex;gap:16px;align-items:center}.pro h1{font-size:clamp(28px,8vw,40px);overflow-wrap:anywhere}.pro p{overflow-wrap:anywhere}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}.kpi .num{display:block;font-size:34px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;text-align:left;padding:9px 0;border-radius:0}.vs+.vs{border-top:1px solid var(--line)}.vs b{overflow-wrap:anywhere}.vs .num{font-size:24px}.vs small{grid-column:1/3;font-weight:400}
+.news{z-index:8;background:#1c1530b0;overflow:auto}.news .panel{width:100%;max-width:520px;margin:0}.news ul{margin:10px 0 0;padding-left:20px}.news li{margin:6px 0}
+</style></head><body><main id="app"></main><div id="toast" role="status"></div><div id="news"></div><div id="warn"></div><div id="party"></div>
 <script src="config.js"></script><script src="lib/firebase-app-compat.js"></script><script src="lib/firebase-database-compat.js"></script><script src="lib/qrcode.js"></script>
 <script>
 {
@@ -216,7 +222,8 @@ async function flush(){
     }catch(e){
       if(/PERMISSION_DENIED/i.test(e?.code+' '+e?.message)){
         delete pend[p];LS.set('pz-pend:'+T,pend);const w=remote[t][id];
-        if(t!=='matches'||!w)note='Eine Änderung wurde nicht angenommen und ist nicht gespeichert.';
+        if(id.startsWith('u_'))note='Das Profil wurde nicht gespeichert. Den Namen gibt es schon, oder es wurde gerade auf einem anderen Handy geändert.';
+        else if(t!=='matches'||!w)note='Eine Änderung wurde nicht angenommen und ist nicht gespeichert.';
         else if(JSON.stringify(w.rounds)!==JSON.stringify(v?.rounds))note='Jemand hat gleichzeitig etwas geändert. Du siehst jetzt den gemeinsamen Stand, bitte kurz prüfen.';
         render();continue}
       setSync('err');break}
@@ -290,7 +297,7 @@ function preview(){const m=norm(all('matches')[ui.m]);if(ui.v!=='match'||!m)retu
 // m.lead = Gerät der Spielführung. Je Gerät zwei Dokumente in drafts:
 // <Partie>_d_<Gerät> = {n: Name} (meldet sich an), <Partie>_o_<Gerät> = {ok: darf eintragen}
 // Die Sperre wirkt in der App, nicht in den Datenbankregeln.
-const DEV=LS.get('pz-dev',null)||uid().slice(-10);LS.set('pz-dev',DEV);
+const firstRun=!LS.get('pz-dev',null),DEV=LS.get('pz-dev',null)||uid().slice(-10);LS.set('pz-dev',DEV);
 const myName=()=>LS.get('pz-me:'+T,'')||'';
 const role=(m,id=ui.m)=>!m.lead?'all':m.lead===DEV?'lead':all('drafts')[id+'_o_'+DEV]?.ok?'write':'view';
 const people=id=>{const p=id+'_d_',o=all('drafts');return Object.keys(o).filter(k=>k.startsWith(p)).map(k=>({dev:k.slice(p.length),n:String(o[k].n||''),ok:!!o[id+'_o_'+k.slice(p.length)]?.ok})).sort((a,b)=>a.n.localeCompare(b.n))};
@@ -303,7 +310,7 @@ const uniq=a=>{const k=new Set();return a.filter(n=>n&&!k.has(n.toLowerCase())&&
 const roster=()=>{const o=all('drafts');return Object.keys(o).filter(k=>k.startsWith('p_')).map(k=>String(o[k].n||'').trim()).sort((a,b)=>a.localeCompare(b))};
 function setName(n){LS.set('pz-me:'+T,n);LS.set('pz-name',n);if(all('drafts')['p_'+DEV]?.n!==n)save('drafts','p_'+DEV,{n})}
 function register(){
-  const me=myName();if(seen&&me&&!sent.has('p'+me)){sent.add('p'+me);setName(me)}
+  const me=myName();if(taken(me))return;if(seen&&me&&!sent.has('p'+me)){sent.add('p'+me);setName(me)}
   const m=ui.v==='match'&&all('matches')[ui.m],n=myName();if(!m||!m.lead||!m.players.includes(n))return;
   const id=ui.m+'_d_'+DEV,key=id+n;if(sent.has(key))return;sent.add(key);const o=all('drafts')[id];if(o?.n===n)return;
   // Anderer Name auf demselben Gerät: Freigabe verfällt
@@ -316,6 +323,54 @@ function leadPanel(m){const o=people(ui.m).filter(p=>p.dev!==DEV),c=LS.get('pz-c
   ${o.length?o.map(p=>`<div class="perm"><b>${E(p.n)}</b><div class="seg two" role="group" aria-label="Rechte für ${E(p.n)}"><button data-a="allow" data-v="0${E(p.dev)}" aria-pressed="${!p.ok}">Nur gucken</button><button data-a="allow" data-v="1${E(p.dev)}" aria-pressed="${p.ok}">Eintragen</button></div></div>`).join(''):'<p><b>Noch hat sich niemand angemeldet.</b> Die anderen öffnen die Partie und tippen ihren Namen an, dann erscheinen sie hier.</p>'}
   ${c?`<details><summary>Code für ein anderes Handy zeigen</summary><p>Mit <b>${E(c)}</b> übernimmt ein anderes Handy die Spielführung. Zeig ihn nur Leuten, denen du vertraust.</p></details>`:''}<button class="link" data-a="leadoff">Spielführermodus ausschalten</button>`}
 const sig=()=>{const m=all('matches')[ui.m];return m?[role(m),leader(m),!!m.hold,over(m),...m.players,'|',...(m.off||[])].join():''};let shown='';
+
+// ---------- Profile ----------
+// Ein Profil liegt als matches/u_<Kurzwert des Namens>, damit es jeden Namen nur einmal geben kann: Die Datenbank
+// nimmt nur eine höhere rev an, ein zweites Anlegen scheitert also. {u:1,n,t,img,dev:[Geräte],ph:Hash des Codes,rev}
+// Der Code schützt in der App vor Verwechslung und Nachahmen, er ist keine Anmeldung in der Datenbank.
+const lc=n=>String(n??'').normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
+const pid=n=>{let a=0xdeadbeef,b=0x41c6ce57;for(const c of lc(n)){const x=c.codePointAt(0);a=Math.imul(a^x,2654435761);b=Math.imul(b^x,1597334677)}
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return'u_'+((b>>>0)*4294967296+(a>>>0)).toString(36)};
+const prof=n=>{if(!lc(n))return null;const p=pend['matches/'+pid(n)]??(pend['matches/'+pid(n)]===null?null:remote.matches[pid(n)]);return p?.u&&lc(p.n)===lc(n)?p:null};
+const owns=p=>!!p&&Array.isArray(p.dev)&&p.dev.includes(DEV),taken=n=>{const p=prof(n);return!!p&&!owns(p)};
+const profs=()=>Object.values(all('matches')).filter(p=>p?.u&&typeof p.n==='string');
+const pic=p=>/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p?.img||'')?p.img:'';
+const ava=(n,c='',p=prof(n))=>pic(p)?`<img class="av ${c}" src="${pic(p)}" alt="">`:`<span class="av ${c}" aria-hidden="true" style="--c:${COL[fnv(lc(n))%COL.length]}">${E([...String(n).trim()][0]?.toUpperCase()||'?')}</span>`;
+// Name in einer Partie: mit Profil antippbar
+const nameTag=n=>{const p=prof(n);return p?`<button class="nm" data-a="who" data-v="${E(n)}">${pic(p)?ava(n,'s',p):''}${E(n)}</button>`:E(n)};
+// Namen mit fremdem Profil gibt es nur mit dessen Code
+const claim=n=>{if(!taken(n))return true;nav({v:'login',n,prev:{...ui,err:''}});return false};
+// Bild quadratisch zuschneiden und klein rechnen
+function shrink(f){return new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(f);i.onerror=()=>{URL.revokeObjectURL(u);no()};
+  i.onload=()=>{const c=document.createElement('canvas'),z=Math.min(i.naturalWidth,i.naturalHeight);if(!z)return no();c.width=c.height=192;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,192,192);
+    x.drawImage(i,(i.naturalWidth-z)/2,(i.naturalHeight-z)/2,z,z,0,0,192,192);URL.revokeObjectURL(u);let q=.82,d;do d=c.toDataURL('image/jpeg',q);while(d.length>14000&&(q-=.12)>.2);ok(d)};i.src=u})}
+// Statistik aus allen beendeten Partien: je Name g Partien, w Siege, by je Spiel, d Duelle [besser, schlechter, gleich]
+function table(){const R=new Map(),get=n=>{const k=lc(n);if(!R.has(k))R.set(k,{n,g:0,w:0,by:new Map(),d:new Map()});return R.get(k)};
+  for(const m of matches()){if(!m.rounds.length||!over(m))continue;const on=part(m);if(on.length<2)continue;const s=sums(m),b=best(m),low=m.g.win==='low';
+    for(const i of on){const x=get(m.players[i]),won=s[i]===b?1:0,y=x.by.get(m.g.name)||[0,0];x.g++;x.w+=won;x.by.set(m.g.name,[y[0]+1,y[1]+won]);
+      for(const j of on)if(j!==i){const k=lc(m.players[j]),z=x.d.get(k)||{n:m.players[j],r:[0,0,0]};z.r[s[i]===s[j]?2:(s[i]<s[j])===low?0:1]++;x.d.set(k,z)}}}
+  return R}
+const pct=x=>x?.g?Math.round(x.w/x.g*100):0,cnt=(k,a,b)=>`${k} ${k===1?a:b}`;
+const duel=z=>`${z.r[0]}:${z.r[1]}`,even=z=>z.r[2]?`, ${z.r[2]}-mal gleich`:'';
+
+// ---------- Neuigkeiten ----------
+// Bei jeder Veröffentlichung mit Neuem: VER und version.txt erhöhen und NEWS ersetzen
+const VER=7,NEWS=[
+  'Profil: Lege dein Bild und einen kurzen Text an. Jeden Profilnamen gibt es nur einmal.',
+  'Statistik: Partien, Siege und deine Duelle gegen Freunde.',
+  'Rangliste: Alle, die die App nutzen, im Vergleich.',
+  'Spiele pausieren, Spieler austauschen und per QR-Code direkt in eine Partie einladen.'];
+function news(){
+  if(firstRun&&!LS.get('pz-news',0))LS.set('pz-news',VER);
+  if(LS.get('pz-news',0)>=VER)return;
+  $('#news').innerHTML=`<div class="veil news"><div class="panel" role="dialog" aria-modal="true" aria-labelledby="nt"><h2 id="nt" style="margin:0">Das ist neu</h2><ul>${NEWS.map(x=>`<li>${x}</li>`).join('')}</ul><button class="go" id="nok">Verstanden</button></div></div>`;
+  $('#nok').onclick=()=>{LS.set('pz-news',VER);$('#news').innerHTML=''};$('#nok').focus({preventScroll:true})}
+// Neue Fassung auf dem Server? Dann neu laden, höchstens ein Versuch je Fassung. Eingaben sind gespeichert.
+async function fresher(){try{
+  const r=await fetch('version.txt',{cache:'no-store'}),v=r.ok?int((await r.text()).trim()):null;
+  if(!(v>VER)||LS.get('pz-tried',0)>=v||typing()||show||ui.v==='edit'||ui.v==='prof')return;
+  LS.set('pz-tried',v);await fetch(location.pathname,{cache:'reload'});location.reload()}catch{}}
+addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&fresher());
 
 // ---------- Schummel-Alarm ----------
 // Kurzwerte statt Klarnamen, weil dieser Code öffentlich ist. Der angezeigte Name kommt aus der Partie.
@@ -380,7 +435,7 @@ const matches=()=>Object.entries(all('matches')).map(([id,m])=>({...norm(m),id})
 let known=LS.get('pz-known:'+T,null);
 const know=ids=>{known={...known};ids.forEach(i=>known[i]=1);LS.set('pz-known:'+T,known)};
 if(!known)know(myName()?[]:Object.keys(all('matches')));
-const mine=()=>{const n=myName().toLowerCase();return matches().filter(m=>known[m.id]||m.by===DEV||n&&m.players.some(p=>p.toLowerCase()===n))};
+const mine=()=>{const n=taken(myName())?'':myName().toLowerCase();return matches().filter(m=>known[m.id]||m.by===DEV||n&&m.players.some(p=>p.toLowerCase()===n))};
 // Höchstens drei offene Spiele je Person, laufend oder pausiert (m.hold)
 const MAX=3,open=()=>mine().filter(m=>!over(m)),full=()=>open().length>=MAX,FULL='Es sind schon drei Spiele offen. Beende erst eins davon.';
 const wizR=n=>Math.floor(60/Math.max(3,Math.min(6,n)));
@@ -428,7 +483,27 @@ const keep=()=>LS.set('pz-ui:'+T,ui);
 const inv='<button class="alt" data-a="invite">Mitspieler einladen</button>';
 const back=`<div class="top"><button class="link" data-a="home">Zur Übersicht</button>${inv}</div>`;
 const qr=t=>{const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:4,margin:8,scalable:true,alt:'QR-Code zum Beitreten'})};
+const stats=x=>`<div class="kpi"><div><span class="num">${x?.g||0}</span><small>Partien</small></div><div><span class="num">${x?.w||0}</span><small>Siege</small></div><div><span class="num">${pct(x)} %</span><small>gewonnen</small></div></div>`;
+const zur='<button class="link" data-a="back">Zurück</button>';
 const views={
+who(){
+  const n=ui.n,p=prof(n),own=owns(p),R=table(),x=R.get(lc(n)),me=myName(),z=!own&&me&&lc(me)!==lc(n)?R.get(lc(me))?.d.get(lc(n)):null,ds=x?[...x.d.values()].sort((a,b)=>b.r[0]+b.r[1]+b.r[2]-a.r[0]-a.r[1]-a.r[2]):[];
+  return`${zur}<div class="panel"><div class="pro">${ava(n,'l')}<div><h1>${E(p?.n||n)}</h1>${p?.t?`<p>${E(p.t)}</p>`:own?'<p class="soft">Noch kein Text</p>':''}</div></div>${own?'<button class="alt" style="width:100%;margin-top:14px" data-a="profedit">Profil bearbeiten</button>':''}</div>
+  <div class="panel">${stats(x)}</div>
+  ${!own&&me&&lc(me)!==lc(n)?`<div class="panel"><h3>Dein Duell</h3>${z?`<div class="vs"><b>Du gegen ${E(p?.n||n)}</b><span class="num">${duel(z)}</span><small>${cnt(z.r[0]+z.r[1]+z.r[2],'gemeinsame Partie','gemeinsame Partien')}${even(z)}</small></div>`:'<p>Ihr habt noch keine Partie gemeinsam beendet.</p>'}</div>`:''}
+  ${own?`<div class="panel"><h3>Deine Duelle</h3><p class="soft">Gezählt wird, wer in einer gemeinsamen Partie besser abgeschnitten hat.</p>${ds.length?ds.map(q=>`<button class="vs" data-a="who" data-v="${E(q.n)}"><b>${ava(q.n,'s')}${E(q.n)}</b><span class="num">${duel(q)}</span><small>${cnt(q.r[0]+q.r[1]+q.r[2],'Partie','Partien')}${even(q)}</small></button>`).join(''):'<p>Nach der ersten beendeten Partie stehen hier deine Gegner.</p>'}<button class="alt" style="width:100%;margin-top:10px" data-a="rank">Rangliste aller Spieler</button></div>`:''}
+  ${x?`<div class="panel"><h3>Nach Spiel</h3>${[...x.by].sort((a,b)=>b[1][0]-a[1][0]).map(([g,[k,w]])=>`<div class="vs"><b>${E(g)}</b><span class="num">${w}</span><small>${cnt(w,'Sieg','Siege')} in ${cnt(k,'Partie','Partien')}</small></div>`).join('')}</div>`:''}`},
+rank(){
+  const R=table(),me=myName(),mx=R.get(lc(me)),l=uniq([...profs().map(p=>p.n),...roster()]).map(n=>({n,x:R.get(lc(n))})).sort((a,b)=>(b.x?.w||0)-(a.x?.w||0)||pct(b.x)-pct(a.x)||a.n.localeCompare(b.n));
+  return`${zur}<h1>Rangliste</h1><p class="note">Alle, die diese App über euren Link nutzen. Sortiert nach Siegen.</p><div class="panel">${l.map(({n,x})=>{const z=mx?.d.get(lc(n));return`<button class="vs" data-a="who" data-v="${E(n)}"><b>${ava(n,'s')}${E(n)}${lc(n)===lc(me)?' (du)':''}</b><span class="num">${x?.w||0}</span><small>${x?`${cnt(x.w,'Sieg','Siege')} in ${cnt(x.g,'Partie','Partien')}, ${pct(x)} %`:'Noch keine beendete Partie'}${z?`. Dein Duell: ${duel(z)}`:''}</small></button>`}).join('')||'<p>Noch hat sich niemand mit Namen gemeldet.</p>'}</div>`},
+prof(){
+  const f=ui.f;return`${zur}<h1>${ui.own?'Profil bearbeiten':'Profil anlegen'}</h1><div class="panel"><div class="pro">${f.img?`<img class="av l" src="${E(f.img)}" alt="Dein Bild">`:ava(f.n||'?','l',null)}<div><label class="alt" for="pi" style="border-radius:12px;padding:8px 14px;cursor:pointer">${f.img?'Anderes Bild':'Bild auswählen'}</label><input type="file" id="pi" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0">${f.img?'<button class="link" data-a="nopic">Bild entfernen</button>':''}</div></div>
+  ${ui.own?'':`<label for="pn" style="margin-top:14px">Profilname</label><input id="pn" data-f="f.n" maxlength="20" value="${E(f.n)}" autocomplete="off"><p class="soft">Nimm den Namen, mit dem du in den Partien stehst. Nur dann zählt deine Statistik. Später lässt er sich nicht ändern.</p>`}
+  <label for="pt" style="margin-top:14px">Kurzer Text</label><input id="pt" data-f="f.t" maxlength="80" value="${E(f.t)}" placeholder="Zum Beispiel: Ungeschlagen in Skyjo" autocomplete="off">
+  <label for="pc" style="margin-top:14px">${ui.own?'Neuer Profil-Code':'Profil-Code'}</label><input id="pc" data-f="f.c" inputmode="numeric" maxlength="6" value="${E(f.c)}" placeholder="${ui.own?'Leer lassen, wenn er bleiben soll':'4 bis 6 Ziffern'}" autocomplete="off"><p class="soft">Damit meldest du dich auf einem anderen Handy an. Merk ihn dir gut und nimm nicht die PIN deines Handys.</p>
+  ${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}<button class="go" data-a="profsave">Profil speichern</button></div>
+  <p class="note">Bild, Text und Statistik sehen alle, die den Link zur App haben.</p>${ui.own?'<button class="link bad" data-a="profdel">Profil löschen</button>':''}`},
+login(){return`${zur}<h1>${E(ui.n)} hat schon ein Profil</h1><div class="panel"><div class="pro">${ava(ui.n,'l')}<p>Bist du das? Dann gib deinen Profil-Code ein. Sonst geh zurück und nimm einen anderen Namen.</p></div><label for="lo" style="margin-top:14px">Profil-Code</label><input id="lo" data-f="c" inputmode="numeric" maxlength="6" value="${E(ui.c||'')}" autocomplete="off">${ui.err?`<p class="bad note" role="alert">${E(ui.err)}</p>`:''}<button class="go" data-a="login">Anmelden</button></div>`},
 invite(){const m=ui.prev?.v==='match'&&all('matches')[ui.prev.m],l=link(m&&ui.prev.m);return`<button class="link" data-a="back">Zurück</button><h1>${m?'Zur Partie einladen':'App teilen'}</h1><div class="panel"><p>${m?`Mit der Handykamera scannen, dann öffnet sich <b>${E(m.g.name)}</b> direkt. Niemand braucht ein Konto.`:'Mit der Handykamera scannen und losspielen, auch ohne dich. Niemand braucht ein Konto.'}</p>${m?'':'<p class="soft">Zu einer laufenden Partie lädst du in der Partie selbst ein, oben rechts.</p>'}<div class="qr">${qr(l)}</div><p class="url">${E(l)}</p>
   ${navigator.share?'<button class="go" data-a="send">Link verschicken</button>':''}<button class="${navigator.share?'alt':'go'}" style="width:100%;margin-top:10px" data-a="copy">${ui.ok?'Link ist kopiert':'Link kopieren'}</button></div>
   <div class="panel"><h3>Gut zu wissen</h3><p>Jeder sieht nur Partien, in denen der eigene Name mitspielt, die er selbst angelegt hat oder zu denen er eingeladen wurde. Wer eine Partie sieht, kann dort Punkte eintragen, außer im Spielführermodus.</p><p>Das ist eine Ansicht, kein Schloss: Gib den Link nur an Leute weiter, denen ihr vertraut.</p><p>Lege die Seite über das Teilen-Menü des Browsers auf den Home-Bildschirm, dann startet sie wie eine App.</p><button class="link" data-a="newgroup">${ui.sure?'Wirklich? Diese Gruppe erreichst du dann nur noch über ihren Link':'Neue, leere Spielgruppe beginnen'}</button></div>`},
@@ -437,11 +512,13 @@ home(){
   const w={};done.forEach(m=>winners(m).forEach(n=>w[n]=(w[n]||0)+1));const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,8);
   const it=m=>{const s=sums(m);return`<button class="item" style="--c:${gcol(m.g)}" data-a="open" data-v="${E(m.id)}"><span class="dot"></span><div>${E(m.g.name)}${over(m)?`: ${E(list(winners(m)))} gewinnt`.replace(/gewinnt$/,winners(m).length>1?'gewinnen':'gewinnt'):''}<small>${(over(m)?m.players.map((_,i)=>i):part(m)).map(i=>E(m.players[i])+' '+s[i]).join(', ')}</small><small>${new Date(m.ts).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})}, ${m.rounds.length} ${m.rounds.length===1?'Runde':'Runden'}</small></div>${over(m)?'':`<span class="tag">${m.hold?'Pausiert':'Läuft'}</span>`}</button>`};
   const me=myName(),kn=names().filter(n=>n!==me);
-  return`<div class="top">${me&&!ui.ren?`<button class="link" data-a="ren" aria-label="Du bist ${E(me)}, Namen ändern">Hallo ${E(me)}</button>`:'<span></span>'}<button class="alt" data-a="invite">App teilen</button></div>
-  ${!me||ui.ren?`<div class="panel" style="margin-bottom:22px"><h3>Wie heißt du?</h3><p class="soft">Dieses Handy merkt sich deinen Namen, und die anderen können dich direkt auswählen.</p><div class="row"><input class="grow" id="un" data-f="un" maxlength="20" value="${E(ui.un??(me||LS.get('pz-name','')||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="savename">Merken</button></div>${kn.length?`<p class="soft" style="margin-top:12px">Oder tippe dich an, falls du schon dabei warst:</p><div class="wrap">${kn.map(n=>`<button class="chip" data-a="pickname" data-v="${E(n)}">${E(n)}</button>`).join('')}</div>`:''}${LS.get('pz-nowarn:'+T,false)&&!watched(me)?'<button class="link" data-a="warnon">Schummel-Alarm wieder einschalten</button>':''}${ui.ne?`<p class="bad note" role="alert">${E(ui.ne)}</p>`:''}</div>`:''}
+  return`<div class="top">${me&&!ui.ren?`<button class="link" data-a="${owns(prof(me))?'who':'ren'}" data-v="${E(me)}" aria-label="Du bist ${E(me)}, ${owns(prof(me))?'Profil öffnen':'Namen ändern'}">${owns(prof(me))&&pic(prof(me))?ava(me,'s'):''}Hallo ${E(me)}</button>`:'<span></span>'}<button class="alt" data-a="invite">App teilen</button></div>
+  ${taken(me)&&!ui.ren?`<div class="panel" style="margin-bottom:22px"><h3>Bist du ${E(me)}?</h3><p>Für diesen Namen gibt es ein Profil auf einem anderen Handy. Melde dich mit deinem Profil-Code an oder nimm einen anderen Namen.</p><button class="go" data-a="pickname" data-v="${E(me)}">Anmelden</button><button class="link" data-a="ren">Anderer Name</button></div>`:me&&!ui.ren&&!prof(me)&&!LS.get('pz-later:'+T,false)?`<div class="panel" style="margin-bottom:22px"><h3>Leg dein Profil an</h3><p>Mit Bild, kurzem Text und deiner Statistik. Dein Name gehört dann nur dir.</p><div class="row"><button class="alt grow" data-a="profnew">Profil anlegen</button><button class="link" data-a="later">Später</button></div></div>`:''}
+  ${!me||ui.ren?`<div class="panel" style="margin-bottom:22px"><h3>Wie heißt du?</h3><p class="soft">Dieses Handy merkt sich deinen Namen, und die anderen können dich direkt auswählen.</p><div class="row"><input class="grow" id="un" data-f="un" maxlength="20" value="${E(ui.un??(me||LS.get('pz-name','')||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="savename">Merken</button></div>${me&&!prof(me)?'<button class="link" data-a="profnew">Profil anlegen</button>':''}${kn.length?`<p class="soft" style="margin-top:12px">Oder tippe dich an, falls du schon dabei warst:</p><div class="wrap">${kn.map(n=>`<button class="chip" data-a="pickname" data-v="${E(n)}">${E(n)}</button>`).join('')}</div>`:''}${LS.get('pz-nowarn:'+T,false)&&!watched(me)?'<button class="link" data-a="warnon">Schummel-Alarm wieder einschalten</button>':''}${ui.ne?`<p class="bad note" role="alert">${E(ui.ne)}</p>`:''}</div>`:''}
   ${run.length?`<h1>Offene Spiele</h1><p class="note">${run.length} von ${MAX} offen. ${run.length<MAX?'Ihr könnt noch ein weiteres beginnen.':'Für ein neues Spiel muss erst eins beendet werden.'}</p>${run.map(it).join('')}<h2>Neues Spiel</h2>`:'<h1>Was spielt ihr heute?</h1>'}
   <div class="deck">${games().filter(g=>!g.of).map(g=>`<button class="card" style="--c:${gcol(g)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden, ':''}${winT(g)}</span></button>`).join('')}
   <button class="card new" data-a="newgame"><b>Eigenes Spiel</b><i>+</i><span>mit Regeln anlegen</span></button></div>
+  <button class="alt" style="width:100%;margin-top:22px" data-a="rank">Rangliste und Duelle</button>
   ${ws.length?`<h2>Siege</h2><div class="panel">${ws.map(([n,k])=>`<div class="st"><span></span><b>${E(n)}</b><span class="num">${k}</span><div class="bar"><i style="width:${k/ws[0][1]*100}%"></i></div></div>`).join('')}</div>`:''}
   ${done.length?`<h2>Gespielt</h2>${done.slice(0,ui.more?999:5).map(it).join('')}`:''}
   <p class="soft" style="margin-top:20px">Du siehst nur Partien, in denen du mitspielst oder zu denen du eingeladen wurdest. Fehlt eine? Lass dir dort den QR-Code zeigen.</p>
@@ -492,7 +569,7 @@ match(){
   return`${back}<div class="head r" style="--c:${gcol(g)}"><div><h1>${E(g.name)}</h1><p>${goal(g)}, ${winT(g)}</p></div>${boss&&!fin&&!m.hold?'<button class="alt" data-a="hold" aria-label="Spiel pausieren">Pausieren</button>':''}</div>
   ${fin?`<div class="panel win"><h2>${E(list(w))} ${w.length>1?'gewinnen':'gewinnt'}!</h2><p style="margin:auto">${w.length>1?'Gleichstand':'Endstand'} mit ${b} Punkten nach ${n} ${n===1?'Runde':'Runden'}</p>${all('matches')[m.next]?`<button class="go" data-a="open" data-v="${E(m.next)}">Zur Revanche</button>`:boss?'<button class="go" data-a="again">Revanche mit denselben Spielern</button>':''}${boss?`<button class="alt" data-a="goon">${w.length>1?'Stechrunde spielen':'Trotzdem weiterspielen'}</button>`:''}</div>`:''}
   ${who}${ed?form:''}${fin?'':info}
-  <div class="panel" style="--c:${gcol(g)}">${ord.map(i=>`<div class="st ${on.includes(i)?'':'off'} ${on.includes(i)&&n&&!fin&&s[i]===b&&w.length===1?'lead':''}"><span class="num rk">${n&&on.includes(i)?1+on.filter(x=>g.win==='low'?s[x]<s[i]:s[x]>s[i]).length+'.':''}</span><b>${E(m.players[i])}</b><span class="num">${s[i]}</span><div class="bar"><i style="width:${Math.max(0,Math.min(100,s[i]/mx*100))}%"></i></div></div>`).join('')}${crew}</div>
+  <div class="panel" style="--c:${gcol(g)}">${ord.map(i=>`<div class="st ${on.includes(i)?'':'off'} ${on.includes(i)&&n&&!fin&&s[i]===b&&w.length===1?'lead':''}"><span class="num rk">${n&&on.includes(i)?1+on.filter(x=>g.win==='low'?s[x]<s[i]:s[x]>s[i]).length+'.':''}</span><b>${nameTag(m.players[i])}</b><span class="num">${s[i]}</span><div class="bar"><i style="width:${Math.max(0,Math.min(100,s[i]/mx*100))}%"></i></div></div>`).join('')}${crew}</div>
   ${ed?'':form}
   ${n?`<div class="panel"><h3>Alle Runden</h3><p class="soft">${boss?'Falsch eingetragen? Tippe bei der Runde auf „ändern“.':'Korrigieren kann nur der Spielführer.'}</p><div class="scroll"><table><thead><tr><th>Runde</th>${m.players.map(p=>`<th>${E(p)}</th>`).join('')}</tr></thead><tbody>${m.rounds.map((r,k)=>`<tr><td>${k+1}${boss?` <button data-a="edit" data-v="${k}" aria-label="Runde ${k+1} ändern">ändern</button>`:''}${r.ch?.length?'<small title="korrigiert"> *</small>':''}</td>${m.players.map((_,i)=>[r.p[i],i]).map(([v,i])=>v==null||r.o?.includes(i)?'<td>–</td>':`<td>${E(v)}${g.kind==='skyjo'&&r.r&&r.r[i]!==v?'<br><small>doppelt</small>':''}${g.kind==='cabo'&&r.r[i]!==v?`<br><small>Karten ${E(r.r[i])}</small>`:''}${half.has(k+'_'+i)?`<br><small>Stand auf ${Math.floor(g.limit/2)}</small>`:''}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Summe</td>${s.map(v=>`<td>${v}</td>`).join('')}</tr></tfoot></table></div>${(m.adj||[]).map(a=>`<p class="soft">${E(m.players[a.i])} ${a.j?`ist ab Runde ${a.k+1} dabei und startet mit ${a.v} Punkten`:`ist ab Runde ${a.k+1} wieder dabei, Stand angepasst um ${a.v>0?'+':''}${a.v}`}.</p>`).join('')}${m.rounds.some(r=>r.ch?.length)?`<h3 style="margin-top:16px">* Korrekturen</h3>${m.rounds.flatMap((r,k)=>(r.ch||[]).map(c=>`<p class="soft">Runde ${k+1}, ${new Date(c.t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr, ${E(c.n||'ohne Namen')}: ${c.w.map((v,i)=>v===c.z[i]?'':`${E(m.players[i])} ${E(v)} → ${E(c.z[i])}`).filter(Boolean).join(', ')}</p>`)).join('')}`:''}</div>`:''}
   <div class="panel"><details id="dr" ${ui.dr?'open':''}><summary>Regeln</summary><p class="rules">${E(g.rules||'Keine Regeln eingetragen.')}</p></details>
@@ -540,6 +617,25 @@ function fits(m,pts){const g=m.g,N=part(m).length+1;
   if(g.kind==='wizard'){if(N>6||wizR(N)<=m.rounds.length)return`Zu ${N}. reichen die Karten nicht für die nächste Runde.`;m.g.limit=Math.min(g.limit,wizR(N))}
   return''}
 const act={
+who(n){nav({v:'who',n,prev:{...ui,err:''}})},rank(){nav({v:'rank',prev:{...ui,err:''}})},
+later(){LS.set('pz-later:'+T,true);render()},
+profnew(){nav({v:'prof',f:{n:myName(),t:'',img:'',c:''},prev:{v:'home'}})},
+profedit(){const p=prof(ui.n);if(!owns(p))return render();nav({v:'prof',own:p.n,f:{n:p.n,t:p.t||'',img:pic(p),c:''},prev:{...ui}})},
+nopic(){ui.f.img='';render()},
+async profsave(){const f=ui.f,own=ui.own,n=String(own||f.n).trim().replace(/\s+/g,' '),c=String(f.c).trim(),p=prof(n);ui.err='';
+  if(!n)ui.err='Trage einen Namen ein.';
+  else if(!own&&!seen)ui.err='Dafür brauchst du kurz eine Internetverbindung.';
+  else if(!own&&p)ui.err=owns(p)?'Du hast dieses Profil schon.':'Diesen Namen gibt es schon. Nimm einen anderen, zum Beispiel mit dem Anfangsbuchstaben deines Nachnamens.';
+  else if(own&&!owns(p))ui.err='Dieses Profil gibt es nicht mehr.';
+  else if(!(own&&!c)&&!/^\d{4,6}$/.test(c))ui.err='Der Profil-Code braucht 4 bis 6 Ziffern.';
+  if(ui.err)return render();
+  const back=ui.prev,ph=c?await hash(pid(n)+c):p.ph;
+  save('matches',pid(n),{u:1,n,t:String(f.t).trim().slice(0,80),img:f.img||'',dev:own?p.dev:[DEV],ph,ts:own?p.ts:Date.now(),rev:(p?.rev||0)+1});
+  if(!own)setName(n);document.activeElement?.blur();nav(own?back:{v:'who',n,prev:{v:'home'}})},
+profdel(){const p=prof(ui.own),o=clone(p);if(!owns(p))return render();save('matches',pid(p.n),null);nav({v:'home'});toast('Profil gelöscht',()=>{if(!prof(o.n))save('matches',pid(o.n),{...o,rev:o.rev+1})})},
+async login(){const p=prof(ui.n),n=ui.n;ui.err='';if(!p)return act.back();
+  if(await hash(pid(n)+String(ui.c||'').trim())!==p.ph){ui.err='Der Code stimmt nicht.';return render()}
+  save('matches',pid(n),{...clone(p),dev:[...p.dev,DEV].slice(-8),rev:p.rev+1});const b=ui.prev;setName(p.n);delete b.un;b.ren=false;nav(b)},
 midname(v){ui.mn=v;render()},
 addmid(){const m=cur(),o=clone(m),id=ui.m,x=(ui.mn||'').trim(),s=sums(m),on=part(m),raw=String(ui.mp??'').trim(),out=on.includes(int(ui.sw))?int(ui.sw):-1;
   const pts=raw?int(raw):out>=0?s[out]:(m.g.win==='low'?Math.max:Math.min)(...on.map(i=>s[i]));
@@ -566,7 +662,7 @@ resumeok(v){const m=cur(),o=clone(m),id=ui.m,i=+v,pts=int(ui.rp),now=sums(m)[i];
 warnon(){LS.set('pz-nowarn:'+T,false);render()},
 ren(){ui.ren=true;ui.un=myName();render();$('#un').focus()},
 savename(){const n=String(ui.un??LS.get('pz-name','')??'').trim();ui.ne='';if(!n){ui.ne='Trage deinen Namen ein.';return render()}act.pickname(n)},
-pickname(n){setName(n);ui.ren=false;delete ui.un;ui.ne='';document.activeElement?.blur();render()},
+pickname(n){if(!claim(n))return;setName(n);ui.ren=false;delete ui.un;ui.ne='';document.activeElement?.blur();render()},
 allow(v){const ok=v[0]==='1';save('drafts',ui.m+'_o_'+v.slice(1),{ok});render()},
 async leadon(){const l=await leadData(),m=cur();if(m.lead)return render();Object.assign(m,l);put(m);render();scrollTo(0,0)},
 leadoff(){const m=cur(),o=clone(m),id=ui.m;delete m.lead;delete m.lc;put(m);render();toast('Alle dürfen wieder eintragen',()=>put(o,false,id))},
@@ -577,12 +673,13 @@ invite(){nav({v:'invite',prev:{...ui,err:''}})},back(){nav(ui.prev||{v:'home'})}
 send(){navigator.share({title:'Punktezähler',text:'Mach mit beim Punktezählen',url:$('.url').textContent}).catch(()=>{})},
 async copy(){try{await navigator.clipboard.writeText($('.url').textContent);ui.ok=true}catch{getSelection().selectAllChildren($('.url'))}render();ui.ok=false},
 newgroup(){if(!ui.sure){ui.sure=true;return render()}LS.set('pz-last',null);location.hash='#g-'+newT()},
-iam(v){setName(cur().players[v]);render()},watch(){LS.set('pz-watch:'+T,ui.m);render()},
+iam(v){const n=cur().players[v];if(!claim(n))return;setName(n);render()},watch(){LS.set('pz-watch:'+T,ui.m);render()},
 join(){const m=cur(),x=(ui.np??myName()).trim();ui.je='';
   if(!x)ui.je='Trage deinen Namen ein.';
   else if(m.players.some(p=>p.toLowerCase()===x.toLowerCase()))ui.je='Den Namen gibt es schon. Tippe ihn oben an.';
   else if(m.rounds.length)ui.je='Die erste Runde ist schon eingetragen.';
   if(ui.je)return render();
+  if(!claim(x))return;
   m.players.push(x);if(m.g.kind==='wizard'&&m.g.limit===wizR(m.players.length-1))m.g.limit=wizR(m.players.length);
   setName(x);delete ui.np;put(m,true);fresh(m);document.activeElement?.blur();render()},
 home(){nav({v:'home'})},more(){ui.more=true;render()},
@@ -644,7 +741,7 @@ finish(){const m=cur(),o=clone(m),id=ui.m;m.end='done';delete m.hold;put(m);rend
 goon(){if(full())return toast(FULL);const m=cur();m.end='more';put(m,true);fresh(m);render();$('#form').scrollIntoView({block:'center'})},
 again(){if(full())return toast(FULL);const m=cur(),old=ui.m,ok=people(old).filter(p=>p.ok),id=create(m.g,here(m),m.lead?{lead:m.lead,lc:m.lc}:null);ok.forEach(p=>save('drafts',id+'_o_'+p.dev,{ok:true}));m.next=id;put(m,false,old)},
 delm(){const o=cur(),id=ui.m;save('matches',id,null);Object.keys(all('drafts')).filter(k=>k.startsWith(id+'_')&&!/_[do]_/.test(k)).forEach(k=>save('drafts',k,null));nav({v:'home'});toast('Partie gelöscht',()=>put(o,true,id))},
-rename(){const m=cur(),mi=m.players.indexOf(LS.get('pz-me:'+T,''));m.players=m.players.map((p,i)=>(ui.nm?.[i]??p).trim()||p);if(new Set(m.players.map(x=>x.toLowerCase())).size<m.players.length){ui.ae='Zwei Personen haben denselben Namen.';return render()}ui.ae='';if(mi>=0)setName(m.players[mi]);put(m);ui.nm=null;ui.dn=false;render()},
+rename(){const m=cur(),mi=m.players.indexOf(LS.get('pz-me:'+T,''));m.players=m.players.map((p,i)=>(ui.nm?.[i]??p).trim()||p);if(new Set(m.players.map(x=>x.toLowerCase())).size<m.players.length){ui.ae='Zwei Personen haben denselben Namen.';return render()}ui.ae='';if(mi>=0&&!owns(prof(myName()))&&!taken(m.players[mi]))setName(m.players[mi]);put(m);ui.nm=null;ui.dn=false;render()},
 newgame(){nav({v:'edit',g:null,f:{name:'',win:'high',end:'points',limit:'100',over:false,rules:'',c:COL[6]}})},
 editgame(v){const g=clone(game(v));delete g.id;nav({v:'edit',g:v,f:g})},
 color(v){ui.f.c=v;render()},
@@ -664,6 +761,8 @@ app.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;
   let o=ui;while(k.length>1)o=o[k.shift()];o[k[0]]=e.target.type==='checkbox'?e.target.checked:e.target.value;
   if(f.startsWith('d.')){share(+f.split('.')[2]);preview()}
   keep();if(e.target.dataset.r)render()});
+app.addEventListener('change',async e=>{if(e.target.id!=='pi'||!e.target.files[0]||ui.v!=='prof')return;
+  try{const d=await shrink(e.target.files[0]);if(ui.v!=='prof')return;ui.f.img=d;ui.err=''}catch{ui.err='Dieses Bild lässt sich nicht lesen. Nimm bitte ein anderes.'}render();keep()});
 app.addEventListener('toggle',e=>{if(['dr','dn','dc'].includes(e.target.id)){ui[e.target.id]=e.target.open;keep()}},true);
 app.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT')return;e.preventDefault();
   const a=[...app.querySelectorAll('input:not([type=checkbox])')].filter(x=>x.closest('.panel')===e.target.closest('.panel')&&x.offsetParent),n=a[a.indexOf(e.target)+1];
@@ -672,7 +771,7 @@ function start(){
   const u=LS.get('pz-ui:'+T,null);if(u&&views[u.v])ui=u;
   if(guest){know([guest]);ui={v:'match',m:guest,d:{...blank(0),k:-1}};keep()}
   try{render()}catch{ui={v:'home'};render()}
-  connect()}
+  connect();news();fresher()}
 start();
 }
 </script></body></html>
