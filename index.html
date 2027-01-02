@@ -195,7 +195,9 @@ const fromHash=()=>/^#g-([A-Za-z0-9]{22})$/.exec(location.hash)?.[1];
 const T=fromHash()||LS.get('pz-last',null)||newT();LS.set('pz-last',T);
 if(fromHash()!==T)history.replaceState(null,'','#g-'+T);
 addEventListener('hashchange',()=>location.reload());
-const link=()=>location.origin+location.pathname+'#g-'+T;
+// Einladung zu einer Partie: ?p=<Partie> vor dem Gruppenteil. Ohne p ist es nur der Link zur App
+const link=p=>location.origin+location.pathname+(p?'?p='+encodeURIComponent(p):'')+'#g-'+T;
+const guest=new URLSearchParams(location.search).get('p');if(location.search)history.replaceState(null,'',location.pathname+location.hash);
 let remote={games:{},matches:{},drafts:{},...LS.get('pz-cache:'+T,{})},seen=false,note='',pend=LS.get('pz-pend:'+T,{}),db=null,sync='wait',busy=false;
 const all=t=>{const o={...remote[t]};for(const p in pend){const[a,id]=p.split('/');if(a===t){if(pend[p]===null)delete o[id];else o[id]=pend[p]}}return o};
 function save(t,id,doc){pend[t+'/'+id]=doc&&clone(doc);LS.set('pz-pend:'+T,pend);flush()}
@@ -373,8 +375,14 @@ const games=()=>{const o=all('games'),b=BASE.map(g=>o[g.id]?{...g,...o[g.id],id:
 const game=id=>games().find(g=>g.id===id);
 const norm=m=>m&&m.g&&!m.g.kind&&m.g.name==='Flip 7'?{...m,g:{...m.g,kind:'flip'}}:m;
 const matches=()=>Object.entries(all('matches')).map(([id,m])=>({...norm(m),id})).filter(m=>Array.isArray(m.players)&&Array.isArray(m.rounds)&&m.g).sort((a,b)=>b.ts-a.ts);
-// Höchstens drei offene Spiele je Gruppe, laufend oder pausiert (m.hold)
-const MAX=3,open=()=>matches().filter(m=>!over(m)),full=()=>open().length>=MAX,FULL='Es sind schon drei Spiele offen. Beende erst eins davon.';
+// Auf der Startseite stehen nur Partien, in denen man mitspielt, die man angelegt hat oder zu denen man eingeladen wurde.
+// known = auf diesem Gerät geöffnete Partien. Das ist eine Anzeigeregel, keine Sperre in der Datenbank.
+let known=LS.get('pz-known:'+T,null);
+const know=ids=>{known={...known};ids.forEach(i=>known[i]=1);LS.set('pz-known:'+T,known)};
+if(!known)know(myName()?[]:Object.keys(all('matches')));
+const mine=()=>{const n=myName().toLowerCase();return matches().filter(m=>known[m.id]||m.by===DEV||n&&m.players.some(p=>p.toLowerCase()===n))};
+// Höchstens drei offene Spiele je Person, laufend oder pausiert (m.hold)
+const MAX=3,open=()=>mine().filter(m=>!over(m)),full=()=>open().length>=MAX,FULL='Es sind schon drei Spiele offen. Beende erst eins davon.';
 const wizR=n=>Math.floor(60/Math.max(3,Math.min(6,n)));
 const goal=g=>g.end==='points'?`Ende ${g.over?'über':'ab'} ${g.limit} Punkten`:g.end==='rounds'?(g.limit?`${g.limit} Runden`:'Rundenzahl je nach Spielerzahl'):'Ende bestimmt ihr';
 const winT=g=>g.win==='low'?'wenigste gewinnen':'meiste gewinnen';
@@ -393,7 +401,7 @@ const reached=m=>{const g=m.g;if(!m.rounds.length)return false;return g.end==='p
 const over=m=>m.end==='done'||(m.end!=='more'&&reached(m));
 const best=m=>{const s=actS(m);return m.g.win==='low'?Math.min(...s):Math.max(...s)};
 const winners=m=>{const s=sums(m),b=best(m);return part(m).filter(i=>s[i]===b).map(i=>m.players[i])};
-const names=()=>uniq([myName(),...roster(),...matches().flatMap(m=>m.players)]).slice(0,24);
+const names=()=>uniq([myName(),...mine().flatMap(m=>m.players),...roster()]).slice(0,24);
 // Rohwerte einer Runde -> Punkte
 function score(kind,raw){
   if(kind==='wizard')return raw.b.map((b,i)=>b===raw.t[i]?20+10*b:-10*Math.abs(b-raw.t[i]));
@@ -421,21 +429,22 @@ const inv='<button class="alt" data-a="invite">Mitspieler einladen</button>';
 const back=`<div class="top"><button class="link" data-a="home">Zur Übersicht</button>${inv}</div>`;
 const qr=t=>{const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:4,margin:8,scalable:true,alt:'QR-Code zum Beitreten'})};
 const views={
-invite(){return`<button class="link" data-a="back">Zurück</button><h1>Mitspieler einladen</h1><div class="panel"><p>Mit der Handykamera scannen, fertig. Niemand braucht ein Konto.</p><div class="qr">${qr(link())}</div><p class="url">${E(link())}</p>
+invite(){const m=ui.prev?.v==='match'&&all('matches')[ui.prev.m],l=link(m&&ui.prev.m);return`<button class="link" data-a="back">Zurück</button><h1>${m?'Zur Partie einladen':'App teilen'}</h1><div class="panel"><p>${m?`Mit der Handykamera scannen, dann öffnet sich <b>${E(m.g.name)}</b> direkt. Niemand braucht ein Konto.`:'Mit der Handykamera scannen und losspielen, auch ohne dich. Niemand braucht ein Konto.'}</p>${m?'':'<p class="soft">Zu einer laufenden Partie lädst du in der Partie selbst ein, oben rechts.</p>'}<div class="qr">${qr(l)}</div><p class="url">${E(l)}</p>
   ${navigator.share?'<button class="go" data-a="send">Link verschicken</button>':''}<button class="${navigator.share?'alt':'go'}" style="width:100%;margin-top:10px" data-a="copy">${ui.ok?'Link ist kopiert':'Link kopieren'}</button></div>
-  <div class="panel"><h3>Gut zu wissen</h3><p>Der Link gilt für eure ganze Spielgruppe, also auch für die nächsten Partien. Wer ihn hat, sieht alle Partien und kann Punkte eintragen und ändern. Gib ihn nur an Leute weiter, die mitspielen.</p><p>Lege die Seite über das Teilen-Menü des Browsers auf den Home-Bildschirm, dann startet sie wie eine App.</p><button class="link" data-a="newgroup">${ui.sure?'Wirklich? Diese Gruppe erreichst du dann nur noch über ihren Link':'Neue, leere Spielgruppe beginnen'}</button></div>`},
+  <div class="panel"><h3>Gut zu wissen</h3><p>Jeder sieht nur Partien, in denen der eigene Name mitspielt, die er selbst angelegt hat oder zu denen er eingeladen wurde. Wer eine Partie sieht, kann dort Punkte eintragen, außer im Spielführermodus.</p><p>Das ist eine Ansicht, kein Schloss: Gib den Link nur an Leute weiter, denen ihr vertraut.</p><p>Lege die Seite über das Teilen-Menü des Browsers auf den Home-Bildschirm, dann startet sie wie eine App.</p><button class="link" data-a="newgroup">${ui.sure?'Wirklich? Diese Gruppe erreichst du dann nur noch über ihren Link':'Neue, leere Spielgruppe beginnen'}</button></div>`},
 home(){
-  const ms=matches(),run=open(),done=ms.filter(over);
+  const ms=mine(),run=open(),done=ms.filter(over);
   const w={};done.forEach(m=>winners(m).forEach(n=>w[n]=(w[n]||0)+1));const ws=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,8);
   const it=m=>{const s=sums(m);return`<button class="item" style="--c:${gcol(m.g)}" data-a="open" data-v="${E(m.id)}"><span class="dot"></span><div>${E(m.g.name)}${over(m)?`: ${E(list(winners(m)))} gewinnt`.replace(/gewinnt$/,winners(m).length>1?'gewinnen':'gewinnt'):''}<small>${(over(m)?m.players.map((_,i)=>i):part(m)).map(i=>E(m.players[i])+' '+s[i]).join(', ')}</small><small>${new Date(m.ts).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})}, ${m.rounds.length} ${m.rounds.length===1?'Runde':'Runden'}</small></div>${over(m)?'':`<span class="tag">${m.hold?'Pausiert':'Läuft'}</span>`}</button>`};
   const me=myName(),kn=names().filter(n=>n!==me);
-  return`<div class="top">${me&&!ui.ren?`<button class="link" data-a="ren" aria-label="Du bist ${E(me)}, Namen ändern">Hallo ${E(me)}</button>`:'<span></span>'}${inv}</div>
+  return`<div class="top">${me&&!ui.ren?`<button class="link" data-a="ren" aria-label="Du bist ${E(me)}, Namen ändern">Hallo ${E(me)}</button>`:'<span></span>'}<button class="alt" data-a="invite">App teilen</button></div>
   ${!me||ui.ren?`<div class="panel" style="margin-bottom:22px"><h3>Wie heißt du?</h3><p class="soft">Dieses Handy merkt sich deinen Namen, und die anderen können dich direkt auswählen.</p><div class="row"><input class="grow" id="un" data-f="un" maxlength="20" value="${E(ui.un??(me||LS.get('pz-name','')||''))}" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off"><button class="alt" data-a="savename">Merken</button></div>${kn.length?`<p class="soft" style="margin-top:12px">Oder tippe dich an, falls du schon dabei warst:</p><div class="wrap">${kn.map(n=>`<button class="chip" data-a="pickname" data-v="${E(n)}">${E(n)}</button>`).join('')}</div>`:''}${LS.get('pz-nowarn:'+T,false)&&!watched(me)?'<button class="link" data-a="warnon">Schummel-Alarm wieder einschalten</button>':''}${ui.ne?`<p class="bad note" role="alert">${E(ui.ne)}</p>`:''}</div>`:''}
   ${run.length?`<h1>Offene Spiele</h1><p class="note">${run.length} von ${MAX} offen. ${run.length<MAX?'Ihr könnt noch ein weiteres beginnen.':'Für ein neues Spiel muss erst eins beendet werden.'}</p>${run.map(it).join('')}<h2>Neues Spiel</h2>`:'<h1>Was spielt ihr heute?</h1>'}
   <div class="deck">${games().filter(g=>!g.of).map(g=>`<button class="card" style="--c:${gcol(g)}" data-a="setup" data-v="${E(g.id)}"><b>${E(g.name)}</b><i${g.kind==='wizard'&&!g.limit||g.end==='none'||g.limit>9999?' style="font-size:22px"':''}>${g.end==='none'?'offen':g.kind==='wizard'&&!g.limit?'10–20':E(g.limit)}</i><span>${g.end==='rounds'?'Runden, ':''}${winT(g)}</span></button>`).join('')}
   <button class="card new" data-a="newgame"><b>Eigenes Spiel</b><i>+</i><span>mit Regeln anlegen</span></button></div>
   ${ws.length?`<h2>Siege</h2><div class="panel">${ws.map(([n,k])=>`<div class="st"><span></span><b>${E(n)}</b><span class="num">${k}</span><div class="bar"><i style="width:${k/ws[0][1]*100}%"></i></div></div>`).join('')}</div>`:''}
   ${done.length?`<h2>Gespielt</h2>${done.slice(0,ui.more?999:5).map(it).join('')}`:''}
+  <p class="soft" style="margin-top:20px">Du siehst nur Partien, in denen du mitspielst oder zu denen du eingeladen wurdest. Fehlt eine? Lass dir dort den QR-Code zeigen.</p>
   ${!ui.more&&done.length>5?'<button class="link" data-a="more">Alle Partien zeigen</button>':''}`},
 setup(){
   const g=game(ui.g);if(!g)return views.home();
@@ -508,6 +517,7 @@ edit(){
 function render(){
   shown=ui.v==='match'?sig():'';
   if(ui.v==='match'&&ui.d?.edit!=null&&all('matches')[ui.m]&&!may('edit'))ui.d.edit=null,ui.d.k=-1;
+  if(ui.v==='match'&&all('matches')[ui.m]&&!known[ui.m])know([ui.m]);
   stale=false;pull();const a=document.activeElement,id=a?.id,sel=a?.selectionStart;
   const h=ui.v==='home'&&BASE.some(g=>!g.of&&all('games')[g.id]?.hidden)?'<button class="link" data-a="unhide">Entfernte Spiele zurückholen</button>':'';
   app.innerHTML=(views[ui.v]||views.home)()+h+(note?`<p class="panel note" role="alert">${E(note)}</p>`:'')+`<p class="note" id="sync">${syncText()}</p>`;
@@ -564,8 +574,8 @@ async takeover(){const c=String(ui.code||'').trim(),h=await hash(c),m=cur();ui.c
   LS.set('pz-code:'+T+h,c);m.lead=DEV;ui.code='';put(m);render()},
 unme(){LS.set('pz-me:'+T,'');save('drafts','p_'+DEV,null);LS.set('pz-watch:'+T,'');save('drafts',ui.m+'_o_'+DEV,null);save('drafts',ui.m+'_d_'+DEV,null);sent.clear();render()},
 invite(){nav({v:'invite',prev:{...ui,err:''}})},back(){nav(ui.prev||{v:'home'})},
-send(){navigator.share({title:'Punktezähler',text:'Mach mit beim Punktezählen',url:link()}).catch(()=>{})},
-async copy(){try{await navigator.clipboard.writeText(link());ui.ok=true}catch{getSelection().selectAllChildren($('.url'))}render();ui.ok=false},
+send(){navigator.share({title:'Punktezähler',text:'Mach mit beim Punktezählen',url:$('.url').textContent}).catch(()=>{})},
+async copy(){try{await navigator.clipboard.writeText($('.url').textContent);ui.ok=true}catch{getSelection().selectAllChildren($('.url'))}render();ui.ok=false},
 newgroup(){if(!ui.sure){ui.sure=true;return render()}LS.set('pz-last',null);location.hash='#g-'+newT()},
 iam(v){setName(cur().players[v]);render()},watch(){LS.set('pz-watch:'+T,ui.m);render()},
 join(){const m=cur(),x=(ui.np??myName()).trim();ui.je='';
@@ -578,7 +588,7 @@ join(){const m=cur(),x=(ui.np??myName()).trim();ui.je='';
 home(){nav({v:'home'})},more(){ui.more=true;render()},
 setup(v){if(v==='flip7'){const k=LS.get('pz-flip:'+T,'flip7');act.prepare(k==='flip7'?k:'flip7fies');ui.mega=k==='mega';keep();render()}else act.prepare(v)},
 variant(k){const old=game(ui.g),g=game(k==='flip7'?k:'flip7fies');if(String(ui.lim)===String(old.limit))ui.lim=g.limit;ui.g=g.id;ui.mega=k==='mega';ui.err='';LS.set('pz-flip:'+T,k);render()},
-prepare(v){const g=game(v),lm=matches()[0],last=lm&&here(lm),p=last?[...last]:[myName(),''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||'',lead:LS.get('pz-lead:'+T,false)})},
+prepare(v){const g=game(v),lm=mine()[0],last=lm&&here(lm),p=last?[...last]:[myName(),''];while(p.length<Math.max(2,g.min||2))p.push('');nav({v:'setup',g:v,p,lim:g.limit||'',lead:LS.get('pz-lead:'+T,false)})},
 addp(){ui.p.push('');render();document.getElementById('p'+(ui.p.length-1)).focus()},
 delp(v){ui.p.splice(+v,1);if(!ui.p.length)ui.p.push('');render()},
 chip(v){const i=ui.p.findIndex(x=>!x.trim());i<0?ui.p.push(v):ui.p[i]=v;render()},
@@ -660,6 +670,7 @@ app.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT
   if(n){n.focus();n.select()}else e.target.blur()});
 function start(){
   const u=LS.get('pz-ui:'+T,null);if(u&&views[u.v])ui=u;
+  if(guest){know([guest]);ui={v:'match',m:guest,d:{...blank(0),k:-1}};keep()}
   try{render()}catch{ui={v:'home'};render()}
   connect()}
 start();
